@@ -86,14 +86,11 @@ p{margin:0}
 .nav{display:flex;gap:.25rem;margin-left:auto;overflow-x:auto;scrollbar-width:none}
 .nav a{flex:none;padding:.55rem .7rem;border-radius:8px;text-decoration:none;font-weight:500;font-size:.95rem;color:var(--on-band-muted)}
 .nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
-.top .btn{min-height:44px;padding:.5rem 1rem}
-@media(max-width:1020px){
+@media(max-width:860px){
   .top .wrap{flex-wrap:wrap;gap:0 1rem;padding-block:.4rem 0}
-  .top .btn{margin-left:auto}
-  .nav{order:3;width:100%;margin:0 0 0 -.7rem;padding-bottom:.3rem}
+  .nav{width:100%;margin:0 0 0 -.7rem;padding-bottom:.3rem}
 }
-@media(max-width:600px){.top .btn .long{display:none}.logo b{font-size:1.15rem}.logo svg{width:34px;height:34px}}
-@media(min-width:601px){.top .btn .short{display:none}}
+@media(max-width:600px){.logo b{font-size:1.15rem}.logo svg{width:34px;height:34px}}
 
 /* Accueil */
 .hero{background:var(--band);color:var(--on-band);position:relative;padding-top:clamp(28px,4vw,56px);padding-bottom:0}
@@ -302,7 +299,6 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       <a href="#contact">Contact</a>
       <a href="#appli">Application</a>
     </nav>
-    <a class="btn btn-y" href="tel:+33613708812" data-stat="appel/en-tete"><svg aria-hidden="true"><use href="#i-tel"/></svg><span class="long">06 13 70 88 12</span><span class="short">Appeler</span></a>
   </div>
 </header>
 
