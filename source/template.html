@@ -114,6 +114,13 @@ p{margin:0}
 .house .rf{fill:var(--room);transition:fill .2s}
 .house a:hover .rf,.house a:focus-visible .rf{fill:var(--room-hi)}
 .house a{cursor:pointer;outline:none}
+.house .fr{fill:none;stroke-linejoin:round;pointer-events:none}
+.house .fr-b{stroke:var(--navy);stroke-width:5;transition:stroke-width .2s}
+.house .fr-t{stroke:var(--yellow);stroke-width:3;stroke-dasharray:10 8;animation:ants 2.4s linear infinite}
+@keyframes ants{to{stroke-dashoffset:-36}}
+.house a:hover .fr-t,.house a:focus-visible .fr-t{stroke-dasharray:none;animation:none}
+.house a:hover .fr-b,.house a:focus-visible .fr-b{stroke-width:7}
+@media(prefers-reduced-motion:reduce){.house .fr-t{animation:none}}
 .house .cut{fill:#fff}
 .house .ins{fill:url(#p-wool)}
 .house .glass{fill:#bfe0f7}
@@ -347,7 +354,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <path class="rf" d="M83 156L270 48L457 156Z"/>
           <path d="M110 148L270 58L430 148" fill="none" stroke="url(#p-wool)" stroke-width="12"/>
           <rect x="120" y="136" width="300" height="20" class="ins"/>
-          <g transform="translate(252 82)"><rect width="36" height="36" fill="#0e1d40"/><g fill="#bfe0f7"><rect x="4" y="4" width="12" height="12"/><rect x="20" y="4" width="12" height="12"/><rect x="4" y="20" width="12" height="12"/><rect x="20" y="20" width="12" height="12"/></g></g>
+          <g transform="translate(252 94)"><rect width="36" height="36" fill="#0e1d40"/><g fill="#bfe0f7"><rect x="4" y="4" width="12" height="12"/><rect x="20" y="4" width="12" height="12"/><rect x="4" y="20" width="12" height="12"/><rect x="20" y="20" width="12" height="12"/></g></g>
+          <g class="fr"><path class="fr-b" d="M128 149L270 72L412 149Z"/><path class="fr-t" d="M128 149L270 72L412 149Z"/></g>
         </a>
         <!-- toit -->
         <path d="M30 170L270 24L510 170H478L270 50L62 170Z" fill="#f7c600"/>
@@ -363,6 +371,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <rect x="116" y="177" width="72" height="100" fill="#fbfcff" stroke="#9fadc6"/>
           <path d="M152 177V277" stroke="#c8d1e1" stroke-width="5"/>
           <g fill="#f2f5fb" stroke="#9fadc6"><path d="M90 282L103 196h7L97 282z"/><path d="M98 282L111 196h7L105 282z"/></g>
+          <g class="fr"><rect class="fr-b" x="89" y="174" width="167" height="104" rx="6"/><rect class="fr-t" x="89" y="174" width="167" height="104" rx="6"/></g>
         </a>
         <!-- étage droite : faux plafond et spots -->
         <a href="#{{lien_plafond}}" aria-label="Faux plafond avec spots : voir la prestation faux plafonds">
@@ -375,6 +384,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <rect x="306" y="258" width="112" height="26" rx="5" fill="#0e1d40"/>
           <rect x="312" y="250" width="30" height="12" rx="5" fill="#fff"/>
           <rect x="350" y="254" width="68" height="10" rx="4" fill="#f7c600"/>
+          <g class="fr"><rect class="fr-b" x="276" y="174" width="175" height="104" rx="6"/><rect class="fr-t" x="276" y="174" width="175" height="104" rx="6"/></g>
         </a>
         <!-- rez-de-chaussée gauche : cuisine, artisans partenaires -->
         <a href="#{{lien_coordination}}" aria-label="Cuisine où interviennent les artisans partenaires : voir la coordination">
@@ -387,6 +397,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <path d="M84 412V372h30v-10" fill="none" stroke="#3f8fd8" stroke-width="3"/>
           <path d="M182 336V300" stroke="#f7c600" stroke-width="3" stroke-dasharray="5 4"/>
           <rect x="176" y="336" width="12" height="12" rx="2" fill="#fff" stroke="#5b6b8c"/>
+          <g class="fr"><rect class="fr-b" x="89" y="302" width="197" height="104" rx="6"/><rect class="fr-t" x="89" y="302" width="197" height="104" rx="6"/></g>
         </a>
         <!-- rez-de-chaussée droite : salon rénové -->
         <a href="#{{lien_renovation}}" aria-label="Salon rénové : voir la prestation rénovation intérieure">
@@ -398,6 +409,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <rect x="334" y="358" width="22" height="14" rx="5" fill="#f7c600"/><path d="M322 394v8M410 394v8" stroke="#0e1d40" stroke-width="3"/>
           <path d="M440 336v66" stroke="#0e1d40" stroke-width="3"/><path d="M428 336h24l-6-16h-12z" fill="#f7c600"/>
           <path d="M432 402h16" stroke="#0e1d40" stroke-width="4"/>
+          <g class="fr"><rect class="fr-b" x="306" y="302" width="145" height="104" rx="6"/><rect class="fr-t" x="306" y="302" width="145" height="104" rx="6"/></g>
         </a>
         <!-- murs et dalles coupés, doublage isolant côté intérieur -->
         <g class="cut"><rect x="62" y="156" width="416" height="12"/><rect x="62" y="284" width="416" height="12"/><rect x="56" y="412" width="428" height="12"/>
