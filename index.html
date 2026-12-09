@@ -118,7 +118,11 @@ p{margin:0}
 .house .cut{fill:#fff}
 .house .ins{fill:url(#p-wool)}
 .house .glass{fill:#bfe0f7}
-.house-hint{color:var(--on-band-muted);font-size:.875rem;text-align:center;margin:.5rem 0 0}
+.house-hint{display:flex;align-items:center;justify-content:center;gap:.75rem;margin:1rem 0 0;color:var(--yellow);font:800 clamp(1.05rem,1.7vw,1.25rem)/1.25 var(--display);text-align:left}
+.house-hint .tap{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--yellow);color:var(--navy);flex:none;box-shadow:0 0 0 6px color-mix(in srgb,var(--yellow) 22%,transparent)}
+.house-hint svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform-origin:50% 85%;animation:tap 1.8s ease-in-out infinite}
+@keyframes tap{0%,55%,100%{transform:translateY(0) scale(1)}25%{transform:translateY(-4px) scale(.88)}}
+@media(prefers-reduced-motion:reduce){.house-hint svg{animation:none}}
 .swoosh{display:block;width:100%;height:clamp(36px,6vw,80px);margin-top:-1px}
 .swoosh .s1{fill:var(--band)}
 .swoosh .s2{fill:none;stroke:var(--yellow);stroke-width:7}
@@ -411,7 +415,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         <g class="ins"><rect x="78" y="168" width="5" height="116"/><rect x="78" y="296" width="5" height="116"/><rect x="457" y="168" width="5" height="116"/><rect x="457" y="296" width="5" height="116"/></g>
         <g class="glass"><rect x="64" y="186" width="12" height="40"/><rect x="464" y="206" width="12" height="44"/><rect x="64" y="310" width="12" height="40"/><rect x="464" y="318" width="12" height="84"/></g>
       </svg>
-      <p class="house-hint">Touchez une pièce pour voir la prestation</p>
+      <p class="house-hint"><span class="tap" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-4 0"/><path d="M14 10V9a2 2 0 0 0-4 0v1"/><path d="M10 9.5V4a2 2 0 0 0-4 0v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span>Touchez une pièce pour voir la prestation</p>
     </div>
   </div>
   <svg class="swoosh" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path class="s1" d="M0 0H1440V18C1080 72 520 76 0 34Z"/><path class="s2" d="M0 50C460 84 1020 84 1440 30"/></svg>
