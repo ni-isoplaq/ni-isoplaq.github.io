@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{nom}} · {{slogan}}</title>
+<meta name="claude:search" content="Site vitrine et application installable d’une entreprise de plâtrerie, d’isolation et de rénovation intérieure. On y lit les prestations, la démarche et les atouts de l’entreprise, on l’appelle ou on lui présente son projet avec un formulaire. Bandeau bleu nuit et jaune, maison dessinée en coupe dont chaque pièce montre un métier.">
+<meta name="description" content="{{description}}">
+<meta name="theme-color" content="#0e1d40">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="{{nom}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{nom}} · {{slogan}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="{{image_partage}}">
+<!--@CANONICAL-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE  artisan sérieux et chaleureux : un chantier bien préparé, rien de clinquant
+   IDEA   le panneau de chantier et le logo de l’entreprise : toit jaune sur bleu nuit, lettres pleines
+   PICTURE une maison en coupe dont chaque pièce montre une prestation (isolation, cloison, faux plafond…)
+   COLOUR blanc, bleu nuit #0e1d40 en grands bandeaux, jaune #f7c600 pour l’isolant, le toit et les appels
+   TYPE   Montserrat 800-900 (les lettres du logo) + Inter pour le texte
+   LAYOUT ordinateur : titre et textes à gauche, maison à droite ; téléphone : titre, maison, textes, boutons */
+:root{color-scheme:light dark;
+  --navy:#0e1d40;--yellow:#f7c600;--yellow-d:#d9ab00;
+  --bg:light-dark(#ffffff,#0a1228);
+  --ink:light-dark(#0e1d40,#e9edf6);
+  --muted:light-dark(#4a5672,#aab4ca);
+  --line:light-dark(#dde2ec,#24315a);
+  --soft:light-dark(#f2f4f8,#0f1a36);
+  --card:light-dark(#ffffff,#13204a);
+  --band:light-dark(#0e1d40,#050c1f);
+  --band2:light-dark(#16295a,#0c1736);
+  --on-band:#ffffff;--on-band-muted:#c0c9de;
+  --yel-ink:light-dark(#7d5f00,#f7c600);
+  --room:light-dark(#dce4f2,#f3ead2);
+  --room-hi:#fff0b0;
+  --display:"Montserrat","Arial Black",system-ui,sans-serif;
+  --text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text);overflow-x:clip}
+img,svg{max-width:100%}
+a{color:inherit}
+h1,h2,h3{font-family:var(--display);line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,4.4vw,3.25rem);font-weight:900}
+h2{font-size:clamp(1.75rem,3.2vw,2.6rem);font-weight:800}
+h3{font-size:1.2rem;font-weight:800}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(48px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.dark{background:var(--band);color:var(--on-band)}
+.soft{background:var(--soft)}
+.sub{color:var(--muted);max-width:62ch;margin-top:.75rem}
+.dark .sub{color:var(--on-band-muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:50px;padding:.7rem 1.3rem;border-radius:999px;border:2px solid transparent;font:800 1rem/1.1 var(--display);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn svg{width:20px;height:20px;flex:none}
+.btn-y{background:var(--yellow);color:var(--navy)}
+.btn-y:hover{background:#ffd633}
+.btn-o{border-color:currentColor;background:transparent;color:inherit}
+.btn-o:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+.note{font-size:.875rem;color:var(--muted)}
+
+/* Bandeau de fermeture (agenda) */
+.alerte{background:var(--yellow);color:var(--navy);padding:.6rem max(5vw,16px);font-weight:600;text-align:center;font-size:.95rem}
+
+/* En-tête */
+.top{position:sticky;top:0;z-index:20;background:var(--band);color:var(--on-band);padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid rgba(255,255,255,.08)}
+.top .wrap{display:flex;align-items:center;gap:1.25rem;min-height:68px;padding-inline:max(5vw,16px)}
+.logo{display:flex;align-items:center;gap:.6rem;text-decoration:none;flex:none}
+.logo svg{width:40px;height:40px}
+.logo b{font:900 1.35rem/1 var(--display);letter-spacing:-.01em;white-space:nowrap}
+.logo b span{color:var(--yellow)}
+.nav{display:flex;gap:.25rem;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nav a{flex:none;padding:.55rem .7rem;border-radius:8px;text-decoration:none;font-weight:500;font-size:.95rem;color:var(--on-band-muted)}
+.nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+.top .btn{min-height:44px;padding:.5rem 1rem}
+@media(max-width:1020px){
+  .top .wrap{flex-wrap:wrap;gap:0 1rem;padding-block:.4rem 0}
+  .top .btn{margin-left:auto}
+  .nav{order:3;width:100%;margin:0 0 0 -.7rem;padding-bottom:.3rem}
+}
+@media(max-width:600px){.top .btn .long{display:none}.logo b{font-size:1.15rem}.logo svg{width:34px;height:34px}}
+@media(min-width:601px){.top .btn .short{display:none}}
+
+/* Accueil */
+.hero{background:var(--band);color:var(--on-band);position:relative;padding-top:clamp(28px,4vw,56px);padding-bottom:0}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"t p" "x p";column-gap:clamp(24px,4vw,64px);align-items:end}
+.hero-t{grid-area:t;align-self:end;padding-top:clamp(8px,2vw,24px)}
+.hero-x{grid-area:x;align-self:start;padding-bottom:clamp(40px,5vw,72px)}
+.hero-p{grid-area:p;align-self:center;padding-top:clamp(0px,2vw,24px)}
+.slogan{color:var(--yellow);font:800 1.05rem/1.3 var(--display);margin-bottom:1rem}
+.lead{font:700 clamp(1.15rem,1.8vw,1.35rem)/1.4 var(--display);color:#fff;margin:1.25rem 0 1rem}
+.hero-x p:not(.lead){color:var(--on-band-muted);margin-bottom:.8rem;max-width:58ch}
+.cta{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
+.house{display:block;width:100%;height:auto}
+.house .rf{fill:var(--room);transition:fill .2s}
+.house a:hover .rf,.house a:focus-visible .rf{fill:var(--room-hi)}
+.house a{cursor:pointer;outline:none}
+.house .cut{fill:#fff}
+.house .ins{fill:url(#p-wool)}
+.house .glass{fill:#bfe0f7}
+.house-hint{color:var(--on-band-muted);font-size:.875rem;text-align:center;margin:.5rem 0 0}
+.swoosh{display:block;width:100%;height:clamp(36px,6vw,80px);margin-top:-1px}
+.swoosh .s1{fill:var(--band)}
+.swoosh .s2{fill:none;stroke:var(--yellow);stroke-width:7}
+@media(max-width:860px){
+  .hero .wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "p" "x"}
+  .hero-p{max-width:560px;margin:1.25rem auto 0;width:100%}
+  .hero-x{padding-top:1.5rem}
+}
+
+/* Présentation */
+.pres{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,5vw,80px);align-items:start}
+.pres-t blockquote{margin:2rem 0 0;padding:1.25rem 0 0;border-top:6px solid var(--yellow);font:800 clamp(1.2rem,2vw,1.5rem)/1.35 var(--display);max-width:26ch}
+.pres-x p+p{margin-top:1rem}
+@media(max-width:800px){.pres{grid-template-columns:minmax(0,1fr)}}
+
+/* Prestations */
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:2.25rem}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.5rem 1.5rem 1.6rem;display:flex;flex-direction:column;gap:.9rem;scroll-margin-top:96px}
+.card:target{outline:3px solid var(--yellow);outline-offset:3px;animation:flash 1.4s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,var(--yellow) 30%,var(--card))}}
+@media(prefers-reduced-motion:reduce){.card:target{animation:none}}
+.ico{width:56px;height:56px;border-radius:14px;background:var(--yellow);color:var(--navy);display:grid;place-items:center;flex:none}
+.ico svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.card ul{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}
+.card li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:.55rem;line-height:1.45}
+.card li::before{content:"";width:14px;height:8px;margin-top:.4em;border:solid var(--yel-ink);border-width:0 0 3px 3px;transform:rotate(-45deg)}
+.card p{color:var(--muted);line-height:1.55}
+.card.call{background:var(--band);color:var(--on-band);border-color:transparent;justify-content:center}
+.card.call p{color:var(--on-band-muted)}
+.card.call .btn{align-self:flex-start}
+
+/* Atouts */
+.feats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(16px,2vw,28px);margin-top:2.5rem;list-style:none;padding:0}
+.feats li{display:flex;flex-direction:column;gap:.7rem;padding-top:1.25rem;border-top:2px solid rgba(255,255,255,.16)}
+.feats .ico{width:52px;height:52px}
+.feats h3{font-size:1.1rem}
+.feats p{color:var(--on-band-muted);font-size:1rem;line-height:1.55}
+@media(max-width:1100px){
+  .feats{grid-template-columns:minmax(0,1fr);gap:0}
+  .feats li{display:grid;grid-template-columns:52px minmax(0,14em) minmax(0,1fr);gap:1.25rem;align-items:start;padding-block:1.25rem}
+}
+@media(max-width:640px){.feats li{grid-template-columns:52px minmax(0,1fr);gap:.5rem 1rem}.feats li p{grid-column:2}}
+
+/* Démarche */
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,2.5vw,36px);margin-top:2.5rem;list-style:none;padding:0;position:relative}
+.steps li{position:relative;display:flex;flex-direction:column;gap:.7rem}
+.num{width:60px;height:60px;border-radius:50%;background:var(--yellow);color:var(--navy);display:grid;place-items:center;font:900 1.6rem/1 var(--display);position:relative;z-index:1;box-shadow:0 0 0 8px var(--bg)}
+.steps li:not(:last-child)::after{content:"";position:absolute;top:29px;left:60px;right:calc(-1 * clamp(16px,2.5vw,36px));height:3px;background:repeating-linear-gradient(90deg,var(--navy) 0 10px,transparent 10px 18px)}
+:root[data-theme=dark] .steps li:not(:last-child)::after{background:repeating-linear-gradient(90deg,var(--yellow) 0 10px,transparent 10px 18px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .steps li:not(:last-child)::after{background:repeating-linear-gradient(90deg,var(--yellow) 0 10px,transparent 10px 18px)}}
+.steps p{color:var(--muted)}
+@media(max-width:900px){
+  .steps{grid-template-columns:minmax(0,1fr);gap:1.75rem}
+  .steps li{display:grid;grid-template-columns:60px minmax(0,1fr);column-gap:1.1rem;row-gap:.35rem}
+  .steps li>*:not(.num){grid-column:2}
+  .steps .num{grid-row:1/span 3}
+  .steps li:not(:last-child)::after{top:60px;bottom:calc(-1.75rem);left:28px;right:auto;width:3px;height:auto;background:repeating-linear-gradient(180deg,var(--navy) 0 10px,transparent 10px 18px)}
+}
+
+/* Contact */
+.contact{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(24px,4vw,56px);margin-top:2.25rem;align-items:start}
+@media(max-width:900px){.contact{grid-template-columns:minmax(0,1fr)}}
+.form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,3vw,32px);display:grid;gap:1.1rem}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem}
+@media(max-width:560px){.row2{grid-template-columns:minmax(0,1fr)}}
+.f{display:grid;gap:.35rem}
+.f label,.f legend{font-weight:600;font-size:.95rem}
+.f label{white-space:nowrap}
+.f small{color:var(--muted);font-weight:400}
+input,select,textarea{font:16px/1.4 var(--text);color:var(--ink);background:var(--bg);border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:10px;padding:.7rem .85rem;min-height:48px;width:100%}
+textarea{min-height:130px;resize:vertical}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.chip span{display:inline-flex;align-items:center;min-height:44px;padding:.5rem .95rem;border-radius:999px;border:1.5px solid var(--line);cursor:pointer;font-size:.95rem;background:var(--bg)}
+.chip input:checked+span{background:var(--navy);border-color:var(--navy);color:#fff}
+:root[data-theme=dark] .chip input:checked+span{background:var(--yellow);border-color:var(--yellow);color:var(--navy)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .chip input:checked+span{background:var(--yellow);border-color:var(--yellow);color:var(--navy)}}
+.chip input:focus-visible+span{outline:3px solid var(--yellow);outline-offset:2px}
+.send{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+.send .btn-o{color:var(--ink)}
+.done{border:2px solid var(--yellow);border-radius:14px;padding:1rem 1.1rem;display:grid;gap:.75rem}
+.done pre{margin:0;white-space:pre-wrap;font:14px/1.5 var(--text);background:var(--soft);padding:.85rem;border-radius:10px;max-height:240px;overflow:auto}
+.side{display:grid;gap:20px}
+.box{background:var(--band);color:var(--on-band);border-radius:18px;padding:clamp(20px,3vw,28px);display:grid;gap:1rem}
+.box h3{color:#fff}
+.tel{font:900 clamp(1.6rem,3vw,2.1rem)/1 var(--display);color:var(--yellow);text-decoration:none;white-space:nowrap}
+.coord{list-style:none;margin:0;padding:0;display:grid;gap:.6rem;color:var(--on-band-muted)}
+.coord b{display:block;color:#fff;font-weight:600}
+.coord a{color:#fff;overflow-wrap:anywhere}
+.agenda{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,3vw,28px);display:grid;gap:.9rem}
+.agenda ul{list-style:none;margin:0;padding:0;display:grid;gap:.9rem}
+.agenda li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:.9rem;align-items:start}
+.cal{border-radius:10px;overflow:hidden;text-align:center;border:1.5px solid var(--navy);background:var(--bg)}
+.cal span{display:block;background:var(--navy);color:#fff;font:800 .75rem/1.6 var(--display)}
+.cal b{display:block;font:900 1.5rem/1.5 var(--display)}
+.agenda li.ferme .cal{border-color:var(--yellow-d)}
+.agenda li.ferme .cal span{background:var(--yellow);color:var(--navy)}
+.agenda p{color:var(--muted);font-size:.95rem}
+.agenda strong{display:block;line-height:1.35}
+
+/* Application */
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start;margin-top:2.25rem}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+.perks{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}
+.perks li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:.6rem}
+.perks li::before{content:"";width:14px;height:8px;margin-top:.45em;border:solid var(--yel-ink);border-width:0 0 3px 3px;transform:rotate(-45deg)}
+.home{display:flex;align-items:center;gap:1rem;margin-top:1.75rem;padding:1rem 1.25rem;border-radius:18px;background:var(--soft);width:max-content;max-width:100%}
+.home img{width:64px;height:64px;border-radius:15px}
+.home span{font-weight:600}
+.home small{display:block;color:var(--muted)}
+.stores{display:grid;gap:12px}
+.store{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1rem;min-height:84px;padding:.9rem 1.1rem;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer;font:inherit;width:100%}
+.store:hover{border-color:var(--navy)}
+.store.mine{border-color:var(--yellow)}
+.store-logo{width:52px;height:52px;border-radius:12px;background:var(--soft);display:grid;place-items:center}
+.store-logo svg{width:30px;height:30px}
+.store-logo.android svg{fill:#3ddc84}
+.store-logo.apple svg{fill:var(--ink)}
+.store small{display:block;color:var(--muted)}
+.store b{font:800 1.05rem/1.3 var(--display)}
+.store .go{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2}
+.pill{grid-column:1/-1;justify-self:start;font-size:.8rem;font-weight:600;background:var(--yellow);color:var(--navy);border-radius:999px;padding:.15rem .6rem}
+.howto{margin-top:12px;background:var(--soft);border-radius:16px;padding:1.1rem 1.25rem}
+.howto ol{margin:.75rem 0 0;padding-left:1.3rem;display:grid;gap:.45rem}
+.howto .i{width:18px;height:18px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2}
+.status{background:var(--yellow);color:var(--navy);font-weight:600;border-radius:12px;padding:.7rem 1rem;margin-bottom:12px}
+
+/* Pied de page */
+.foot{background:var(--band);color:var(--on-band-muted);padding-bottom:calc(clamp(40px,5vw,64px) + env(safe-area-inset-bottom,0px))}
+.foot .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.foot .wrap{grid-template-columns:minmax(0,1fr)}}
+.foot h3{color:#fff;font-size:1rem;margin-bottom:.75rem}
+.foot ul{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
+.foot a{color:#fff}
+.foot details{border-top:1px solid rgba(255,255,255,.14);padding-block:.6rem}
+.foot summary{cursor:pointer;color:#fff;font-weight:600;min-height:32px;display:flex;align-items:center}
+.foot dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem 1rem;margin:.6rem 0 0;font-size:.92rem}
+.foot dt{color:#fff}
+.foot dd{margin:0;overflow-wrap:anywhere}
+.todo{color:var(--yellow)}
+.fine{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.14);padding-top:1.25rem;font-size:.875rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-between}
+
+/* Barre d'appel sur téléphone */
+.bar{display:none}
+@media(max-width:720px){
+  .bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--band);padding:10px max(16px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid rgba(255,255,255,.12)}
+  .bar .btn{min-height:48px;color:#fff}
+  .bar .btn-y{color:var(--navy)}
+  body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+}
+</style>
+<!--@JSONLD-->
+<!--@STATS-->
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-tel" viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1z"/></symbol>
+  <symbol id="i-platre" viewBox="0 0 32 32"><path d="M5 8l14-4v20L5 28z"/><path d="M19 4l8 2v20l-8-2"/><path d="M9 12l6-1.7M9 17l6-1.7"/></symbol>
+  <symbol id="i-isolation" viewBox="0 0 32 32"><path d="M4 15L16 5l12 10"/><path d="M7 13v14h18V13"/><path d="M11 23c1.5-3 3.5 3 5 0s3.5 3 5 0M11 18c1.5-3 3.5 3 5 0s3.5 3 5 0"/></symbol>
+  <symbol id="i-plafond" viewBox="0 0 32 32"><path d="M3 9l13-5 13 5-13 5z"/><path d="M9.5 6.5l13 5M22.5 6.5l-13 5"/><path d="M16 14v4"/><path d="M12 28l4-10 4 10"/></symbol>
+  <symbol id="i-renovation" viewBox="0 0 32 32"><rect x="5" y="4" width="18" height="7" rx="2"/><path d="M23 7.5h3v7H15v4"/><rect x="13" y="18.5" width="4" height="10" rx="1.5"/></symbol>
+  <symbol id="i-coordination" viewBox="0 0 32 32"><circle cx="16" cy="7" r="3.5"/><circle cx="6" cy="24" r="3.5"/><circle cx="26" cy="24" r="3.5"/><path d="M14 10.5l-6 10M18 10.5l6 10M9.5 24h13"/></symbol>
+  <symbol id="i-outils" viewBox="0 0 32 32"><path d="M6 26l11-11"/><path d="M17 15l3-3 6 6-3 3z"/><path d="M20 6a5 5 0 0 0 6 6l-3 3-6-6z"/></symbol>
+  <symbol id="i-experience" viewBox="0 0 32 32"><circle cx="16" cy="12" r="7"/><path d="M11 18l-3 10 8-4 8 4-3-10"/><path d="M13.5 12l2 2 3.5-4"/></symbol>
+  <symbol id="i-confiance" viewBox="0 0 32 32"><path d="M3 15l6-6 5 2 4-2 5 1 6 5"/><path d="M9 17l5 5c1 1 2.5 1 3.5 0l5-5"/><path d="M14 11l-3 4c-.6.9 0 2 1 2 1.5 0 3-2 4.5-3"/></symbol>
+  <symbol id="i-reseau" viewBox="0 0 32 32"><circle cx="16" cy="16" r="3.5"/><circle cx="6" cy="7" r="2.5"/><circle cx="26" cy="7" r="2.5"/><circle cx="6" cy="25" r="2.5"/><circle cx="26" cy="25" r="2.5"/><path d="M8 9l5 5M24 9l-5 5M8 23l5-5M24 23l-5-5"/></symbol>
+  <symbol id="i-organisation" viewBox="0 0 32 32"><rect x="7" y="5" width="18" height="23" rx="2"/><path d="M12 5V3h8v2"/><path d="M11 13l2 2 3-3M11 21l2 2 3-3M19 14h3M19 22h3"/></symbol>
+  <symbol id="i-finition" viewBox="0 0 32 32"><rect x="3" y="13" width="26" height="7" rx="2"/><path d="M14 13v7M18 13v7"/><circle cx="16" cy="16.5" r="1"/><path d="M8 9l3 2M24 9l-3 2M16 6v3"/></symbol>
+</svg>
+
+<!--@ALERTE-->
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#accueil" aria-label="{{nom}}, retour en haut de la page">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 34L32 12l26 22" fill="none" stroke="#f7c600" stroke-width="7" stroke-linejoin="miter"/><rect x="14" y="10" width="7" height="12" fill="#fff"/><g fill="#fff"><rect x="25" y="30" width="6" height="6"/><rect x="33" y="30" width="6" height="6"/><rect x="25" y="38" width="6" height="6"/><rect x="33" y="38" width="6" height="6"/></g><path d="M12 52c14-6 28-6 42-2" fill="none" stroke="#f7c600" stroke-width="4" stroke-linecap="round"/></svg>
+      <b>{{logo_html}}</b>
+    </a>
+    <nav class="nav" aria-label="Rubriques">
+<!--@NAV-->
+    </nav>
+    <a class="btn btn-y" href="tel:{{tel_lien}}" data-stat="appel/en-tete"><svg aria-hidden="true"><use href="#i-tel"/></svg><span class="long">{{telephone}}</span><span class="short">Appeler</span></a>
+  </div>
+</header>
+
+<main>
+<section class="band hero" id="accueil">
+  <div class="wrap">
+    <div class="hero-t">
+      <p class="slogan">{{slogan}}</p>
+      <h1>{{titre_accueil}}</h1>
+    </div>
+    <div class="hero-x">
+<!--@ACCUEIL-->
+      <div class="cta">
+        <a class="btn btn-y" href="tel:{{tel_lien}}" data-stat="appel/accueil"><svg aria-hidden="true"><use href="#i-tel"/></svg>Appeler le {{telephone}}</a>
+        <a class="btn btn-o" href="#contact">Présenter mon projet</a>
+      </div>
+    </div>
+    <div class="hero-p">
+      <svg class="house" viewBox="0 0 540 452" role="img" aria-labelledby="house-t">
+        <title id="house-t">Maison dessinée en coupe : combles isolés, cloison en cours de montage, faux plafond avec spots, cuisine où interviennent les artisans partenaires, salon rénové</title>
+        <defs>
+          <pattern id="p-wool" width="16" height="14" patternUnits="userSpaceOnUse"><rect width="16" height="14" fill="#f7c600"/><path d="M0 7c4-7 4 7 8 0s4-7 8 0" fill="none" stroke="#d9ab00" stroke-width="2"/></pattern>
+          <pattern id="p-wood" width="36" height="8" patternUnits="userSpaceOnUse"><rect width="36" height="8" fill="#c98b4f"/><rect x="18" width="18" height="8" fill="#b77a41"/></pattern>
+          <pattern id="p-tile" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#ffffff"/><path d="M0 .5H12M.5 0V12" stroke="#a9b7cf"/></pattern>
+          <linearGradient id="g-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680" stop-opacity=".75"/><stop offset="1" stop-color="#ffe680" stop-opacity="0"/></linearGradient>
+        </defs>
+        <ellipse cx="282" cy="426" rx="262" ry="12" fill="#000" opacity=".28"/>
+        <!-- cheminée, derrière le toit -->
+        <rect x="140" y="58" width="24" height="60" fill="#fff"/>
+        <rect x="136" y="52" width="32" height="9" fill="#f7c600"/>
+
+        <!-- combles : isolation -->
+        <a href="#{{lien_isolation}}" aria-label="Combles isolés : voir la prestation isolation">
+          <path class="rf" d="M83 156L270 48L457 156Z"/>
+          <path d="M110 148L270 58L430 148" fill="none" stroke="url(#p-wool)" stroke-width="12"/>
+          <rect x="120" y="136" width="300" height="20" class="ins"/>
+          <g transform="translate(252 82)"><rect width="36" height="36" fill="#0e1d40"/><g fill="#bfe0f7"><rect x="4" y="4" width="12" height="12"/><rect x="20" y="4" width="12" height="12"/><rect x="4" y="20" width="12" height="12"/><rect x="20" y="20" width="12" height="12"/></g></g>
+        </a>
+        <!-- toit -->
+        <path d="M30 170L270 24L510 170H478L270 50L62 170Z" fill="#f7c600"/>
+        <path d="M44 164L270 30L496 164" fill="none" stroke="#d9ab00" stroke-width="6" stroke-dasharray="12 6"/>
+        <path d="M30 170L270 24" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+
+        <!-- étage gauche : cloison en cours de montage -->
+        <a href="#{{lien_cloisons}}" aria-label="Cloison en cours de montage : voir la prestation plâtrerie et cloisons">
+          <rect class="rf" x="78" y="168" width="184" height="116"/>
+          <g fill="#8f9bb3"><rect x="116" y="172" width="136" height="5"/><rect x="116" y="277" width="136" height="5"/>
+            <rect x="118" y="177" width="4" height="100"/><rect x="152" y="177" width="4" height="100"/><rect x="186" y="177" width="4" height="100"/><rect x="220" y="177" width="4" height="100"/><rect x="248" y="177" width="4" height="100"/></g>
+          <rect x="190" y="180" width="30" height="94" class="ins"/><rect x="224" y="180" width="24" height="94" class="ins"/>
+          <rect x="116" y="177" width="72" height="100" fill="#fbfcff" stroke="#9fadc6"/>
+          <path d="M152 177V277" stroke="#c8d1e1" stroke-width="5"/>
+          <g fill="#f2f5fb" stroke="#9fadc6"><path d="M90 282L103 196h7L97 282z"/><path d="M98 282L111 196h7L105 282z"/></g>
+        </a>
+        <!-- étage droite : faux plafond et spots -->
+        <a href="#{{lien_plafond}}" aria-label="Faux plafond avec spots : voir la prestation faux plafonds">
+          <rect class="rf" x="270" y="168" width="192" height="116"/>
+          <path d="M292 168v20M332 168v20M372 168v20M412 168v20M448 168v20" stroke="#8f9bb3" stroke-width="2"/>
+          <rect x="270" y="188" width="192" height="7" fill="#fbfcff" stroke="#9fadc6"/>
+          <path d="M304 196h16l26 88h-68zM360 196h16l26 88h-68zM416 196h16l22 88h-60z" fill="url(#g-cone)"/>
+          <g fill="#f7c600"><rect x="306" y="195" width="12" height="3"/><rect x="362" y="195" width="12" height="3"/><rect x="418" y="195" width="12" height="3"/></g>
+          <rect x="300" y="238" width="9" height="46" rx="2" fill="#b77a41"/>
+          <rect x="306" y="258" width="112" height="26" rx="5" fill="#0e1d40"/>
+          <rect x="312" y="250" width="30" height="12" rx="5" fill="#fff"/>
+          <rect x="350" y="254" width="68" height="10" rx="4" fill="#f7c600"/>
+        </a>
+        <!-- rez-de-chaussée gauche : cuisine, artisans partenaires -->
+        <a href="#{{lien_coordination}}" aria-label="Cuisine où interviennent les artisans partenaires : voir la coordination">
+          <rect class="rf" x="78" y="296" width="214" height="116"/>
+          <rect x="92" y="330" width="160" height="26" fill="url(#p-tile)"/>
+          <g fill="#fbfcff" stroke="#9fadc6"><rect x="92" y="306" width="76" height="24" rx="2"/><path d="M130 306v24"/><rect x="92" y="362" width="160" height="50"/><path d="M132 362v50M172 362v50M212 362v50"/><rect x="258" y="304" width="30" height="108" rx="3"/><path d="M258 344h30"/></g>
+          <path d="M196 330h48l-10-18h-28z" fill="#c8d1e1"/><rect x="214" y="298" width="12" height="14" fill="#c8d1e1"/>
+          <rect x="88" y="356" width="168" height="6" fill="#0e1d40"/>
+          <path d="M112 356v-14h12" fill="none" stroke="#5b6b8c" stroke-width="3"/>
+          <path d="M84 412V372h30v-10" fill="none" stroke="#3f8fd8" stroke-width="3"/>
+          <path d="M182 336V300" stroke="#f7c600" stroke-width="3" stroke-dasharray="5 4"/>
+          <rect x="176" y="336" width="12" height="12" rx="2" fill="#fff" stroke="#5b6b8c"/>
+        </a>
+        <!-- rez-de-chaussée droite : salon rénové -->
+        <a href="#{{lien_renovation}}" aria-label="Salon rénové : voir la prestation rénovation intérieure">
+          <rect class="rf" x="300" y="296" width="162" height="116"/>
+          <rect x="300" y="402" width="162" height="10" fill="url(#p-wood)"/>
+          <rect x="334" y="314" width="44" height="30" fill="#fff" stroke="#0e1d40" stroke-width="3"/><path d="M338 340l12-14 9 9 6-6 10 11z" fill="#3f8fd8"/>
+          <rect x="324" y="352" width="84" height="24" rx="9" fill="#0e1d40"/><rect x="316" y="366" width="100" height="26" rx="8" fill="#16295a"/>
+          <rect x="310" y="362" width="14" height="32" rx="6" fill="#0e1d40"/><rect x="408" y="362" width="14" height="32" rx="6" fill="#0e1d40"/>
+          <rect x="334" y="358" width="22" height="14" rx="5" fill="#f7c600"/><path d="M322 394v8M410 394v8" stroke="#0e1d40" stroke-width="3"/>
+          <path d="M440 336v66" stroke="#0e1d40" stroke-width="3"/><path d="M428 336h24l-6-16h-12z" fill="#f7c600"/>
+          <path d="M432 402h16" stroke="#0e1d40" stroke-width="4"/>
+        </a>
+        <!-- murs et dalles coupés, doublage isolant côté intérieur -->
+        <g class="cut"><rect x="62" y="156" width="416" height="12"/><rect x="62" y="284" width="416" height="12"/><rect x="56" y="412" width="428" height="12"/>
+          <rect x="62" y="168" width="16" height="244"/><rect x="462" y="168" width="16" height="244"/><rect x="262" y="168" width="8" height="116"/><rect x="292" y="296" width="8" height="116"/></g>
+        <g class="ins"><rect x="78" y="168" width="5" height="116"/><rect x="78" y="296" width="5" height="116"/><rect x="457" y="168" width="5" height="116"/><rect x="457" y="296" width="5" height="116"/></g>
+        <g class="glass"><rect x="64" y="186" width="12" height="40"/><rect x="464" y="206" width="12" height="44"/><rect x="64" y="310" width="12" height="40"/><rect x="464" y="318" width="12" height="84"/></g>
+      </svg>
+      <p class="house-hint">Touchez une pièce pour voir la prestation</p>
+    </div>
+  </div>
+  <svg class="swoosh" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path class="s1" d="M0 0H1440V18C1080 72 520 76 0 34Z"/><path class="s2" d="M0 50C460 84 1020 84 1440 30"/></svg>
+</section>
+
+<!--@PARTIES-->
+
+<section class="band soft" id="contact">
+  <div class="wrap">
+    <h2>Parlons de votre projet</h2>
+    <p class="sub">Appelez-nous, ou décrivez votre projet ci-dessous : votre demande s’ouvre dans votre messagerie, prête à envoyer.</p>
+    <div class="contact">
+      <form class="form" id="form" novalidate>
+        <div class="row2">
+          <div class="f"><label for="f-nom">Nom et prénom</label><input id="f-nom" name="nom" autocomplete="name" required></div>
+          <div class="f"><label for="f-tel">Téléphone</label><input id="f-tel" name="tel" type="tel" autocomplete="tel" inputmode="tel" required></div>
+        </div>
+        <div class="row2">
+          <div class="f"><label for="f-commune">Commune des travaux</label><input id="f-commune" name="commune" autocomplete="address-level2" required></div>
+          <div class="f"><label for="f-quand">Quand ?</label>
+            <select id="f-quand" name="quand"><option>Dès que possible</option><option>Dans les 3 mois</option><option>Dans 6 mois ou plus</option><option>Je me renseigne</option></select></div>
+        </div>
+        <fieldset class="f"><legend>Votre projet concerne <small>(plusieurs choix possibles)</small></legend>
+          <div class="chips">
+<!--@CHIPS-->
+          </div>
+        </fieldset>
+        <div class="f"><label for="f-msg">Décrivez votre projet</label><textarea id="f-msg" name="message" placeholder="Pièces concernées, surfaces approximatives, ce que vous aimeriez changer…" required></textarea></div>
+        <p class="note" id="f-err" role="alert" hidden>Merci d’indiquer votre nom, votre téléphone, la commune et quelques mots sur votre projet.</p>
+        <div class="send">
+<!--@ENVOI-->
+        </div>
+        <p class="note">Rien n’est enregistré sur ce site : votre message part de votre propre téléphone ou de votre messagerie.</p>
+        <div class="done" id="done" hidden>
+          <p><b>Votre message est prêt.</b> Si votre messagerie ne s’est pas ouverte, copiez-le et envoyez-le au <a href="tel:{{tel_lien}}">{{telephone}}</a><!--@ENVOI_EMAIL-->.</p>
+          <pre id="done-txt"></pre>
+          <div><button class="btn btn-o" type="button" id="copy">Copier le message</button></div>
+        </div>
+      </form>
+      <div class="side">
+        <div class="box">
+          <h3>Nous joindre</h3>
+          <a class="tel" href="tel:{{tel_lien}}" data-stat="appel/contact">{{telephone}}</a>
+          <ul class="coord">
+<!--@COORD-->
+          </ul>
+        </div>
+<!--@AGENDA-->
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="appli">
+  <div class="wrap">
+    <h2>{{nom}} sur votre téléphone</h2>
+    <p class="sub">Installez notre site sur l’écran d’accueil de votre téléphone. Il s’ouvre comme une application, avec notre logo : nos prestations, notre numéro et le formulaire de demande toujours à portée de main.</p>
+    <div class="app">
+      <div>
+        <ul class="perks">
+          <li><span>Gratuit, sans passer par Google Play ni l’App Store</span></li>
+          <li><span>Toujours à jour : c’est notre site, en direct</span></li>
+          <li><span>Reste consultable sans réseau, avec la dernière version vue</span></li>
+          <li><span>Se supprime comme n’importe quelle application</span></li>
+        </ul>
+        <div class="home" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="64" height="64"><div><span>{{nom}}</span><small>Sur votre écran d’accueil</small></div></div>
+      </div>
+      <div>
+        <p class="status" id="app-status" role="status" hidden></p>
+        <div class="stores">
+          <button class="store" id="btn-android" type="button" aria-expanded="false" aria-controls="howto-android">
+            <span class="store-logo android">{{android_svg}}</span>
+            <span><small>Téléphones et tablettes</small><b>Installer sur Android</b></span>
+            <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+            <span class="pill" id="mine-android" hidden>Votre appareil</span>
+          </button>
+          <button class="store" id="btn-ios" type="button" aria-expanded="false" aria-controls="howto-ios">
+            <span class="store-logo apple">{{apple_svg}}</span>
+            <span><small>iPhone et iPad</small><b>Installer sur iPhone</b></span>
+            <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>
+            <span class="pill" id="mine-ios" hidden>Votre appareil</span>
+          </button>
+        </div>
+        <div class="howto" id="howto-android" hidden>
+          <h3>Sur Android</h3>
+          <p id="android-msg"></p>
+          <ol>
+            <li>Ouvrez ce site dans <b>Chrome</b>.</li>
+            <li>Touchez le menu <b>⋮</b> en haut à droite de l’écran.</li>
+            <li>Choisissez <b>Installer l’application</b>, ou <b>Ajouter à l’écran d’accueil</b>.</li>
+            <li>Confirmez : notre icône apparaît sur votre écran d’accueil.</li>
+          </ol>
+        </div>
+        <div class="howto" id="howto-ios" hidden>
+          <h3>Sur iPhone et iPad</h3>
+          <p id="ios-msg"></p>
+          <ol>
+            <li>Ouvrez ce site dans <b>Safari</b>.</li>
+            <li>Touchez le bouton <b>Partager</b> <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg> en bas de l’écran (en haut sur iPad).</li>
+            <li>Faites défiler et choisissez <b>Sur l’écran d’accueil</b>.</li>
+            <li>Touchez <b>Ajouter</b> : notre icône apparaît sur votre écran d’accueil.</li>
+          </ol>
+          <p class="note">Apple ne permet pas à un site de s’installer en une seule touche : ces étapes sont nécessaires sur iPhone et iPad.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <div>
+      <h3>{{nom}}</h3>
+      <p>{{slogan}}</p>
+      <p style="margin-top:.75rem"><a href="tel:{{tel_lien}}">{{telephone}}</a><!--@PIED_EMAIL--></p>
+    </div>
+    <div>
+      <h3>Rubriques</h3>
+      <ul>
+<!--@PIED_NAV-->
+      </ul>
+    </div>
+    <div>
+      <h3>Informations</h3>
+      <details>
+        <summary>Mentions légales</summary>
+        <dl>
+<!--@LEGAL-->
+        </dl>
+      </details>
+      <details>
+        <summary>Données personnelles</summary>
+        <p style="margin-top:.5rem;font-size:.92rem">Ce site n’enregistre aucune donnée personnelle et ne dépose pas de cookie. Le formulaire prépare un message que vous envoyez vous-même, par SMS ou par e-mail.<!--@PIED_STATS--></p>
+      </details>
+    </div>
+    <p class="fine"><span>© {{annee}} {{nom}}</span><span>Version {{version}} · mise à jour le {{date}}</span></p>
+  </div>
+</footer>
+
+<div class="bar">
+  <a class="btn btn-y" href="tel:{{tel_lien}}" data-stat="appel/barre"><svg aria-hidden="true"><use href="#i-tel"/></svg>Appeler</a>
+  <a class="btn btn-o" href="#contact">Mon projet</a>
+</div>
+
+<script>
+{
+  const SITE = {{site_json}};
+
+  /* Application installable : service worker (copie hors ligne et mises à jour) */
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}
+  }
+
+  /* ---------- Formulaire : le message part du téléphone ou de la messagerie du visiteur ---------- */
+  const form = document.getElementById("form");
+  const champs = ["f-nom", "f-tel", "f-commune", "f-quand", "f-msg"];
+  const CLE = "ni-isoplaq-brouillon";
+  try {
+    const b = JSON.parse(localStorage.getItem(CLE) || "{}");
+    champs.forEach(id => { if (b[id]) document.getElementById(id).value = b[id]; });
+    (b.travaux || []).forEach(v => { const c = form.querySelector(`input[name=travaux][value="${CSS.escape(v)}"]`); if (c) c.checked = true; });
+  } catch (e) {}
+  const travaux = () => [...form.querySelectorAll("input[name=travaux]:checked")].map(c => c.value);
+  form.addEventListener("input", () => {
+    const b = { travaux: travaux() };
+    champs.forEach(id => { b[id] = document.getElementById(id).value; });
+    try { localStorage.setItem(CLE, JSON.stringify(b)); } catch (e) {}
+  });
+  function message() {
+    const v = id => document.getElementById(id).value.trim();
+    const t = travaux();
+    return [
+      `Bonjour, je souhaite vous présenter mon projet${t.length ? " : " + t.join(", ").toLowerCase() : ""}.`,
+      "",
+      v("f-msg"),
+      "",
+      `Commune des travaux : ${v("f-commune")}`,
+      `Quand : ${v("f-quand")}`,
+      `${v("f-nom")} · ${v("f-tel")}`
+    ].join("\n");
+  }
+  function valide() {
+    const ok = ["f-nom", "f-tel", "f-commune", "f-msg"].every(id => document.getElementById(id).value.trim());
+    document.getElementById("f-err").hidden = ok;
+    if (!ok) ["f-nom", "f-tel", "f-commune", "f-msg"].some(id => { const el = document.getElementById(id); if (!el.value.trim()) { el.focus(); return true; } });
+    return ok;
+  }
+  function pret(texte) {
+    document.getElementById("done-txt").textContent = texte;
+    const d = document.getElementById("done");
+    d.hidden = false;
+    d.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  form.addEventListener("submit", e => e.preventDefault());
+  form.addEventListener("click", e => {
+    const b = e.target.closest("[data-envoi]");
+    if (!b) return;
+    if (!valide()) return;
+    const texte = message();
+    const t = travaux();
+    if (b.dataset.envoi === "sms") {
+      location.href = `sms:${SITE.tel}?&body=${encodeURIComponent(texte)}`;
+    } else {
+      const sujet = `Projet de travaux${t.length ? " · " + t.join(", ") : ""} · ${document.getElementById("f-commune").value.trim()}`;
+      location.href = `mailto:${SITE.email}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}`;
+    }
+    pret(texte);
+  });
+  document.getElementById("copy").addEventListener("click", async e => {
+    const btn = e.currentTarget;
+    try { await navigator.clipboard.writeText(document.getElementById("done-txt").textContent); btn.textContent = "Message copié"; }
+    catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("done-txt")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Message sélectionné : copiez-le"; }
+  });
+
+  /* ---------- Application : installation sur Android et iPhone ---------- */
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const statusEl = document.getElementById("app-status");
+  const appStatus = m => { statusEl.textContent = m; statusEl.hidden = false; };
+  let invite = null;
+  addEventListener("beforeinstallprompt", e => { e.preventDefault(); invite = e; });
+  addEventListener("appinstalled", () => { invite = null; appStatus("L’application est installée : retrouvez notre icône sur votre écran d’accueil."); });
+  if (standalone) appStatus("Vous utilisez déjà l’application.");
+  const btnA = document.getElementById("btn-android"), btnI = document.getElementById("btn-ios");
+  const howA = document.getElementById("howto-android"), howI = document.getElementById("howto-ios");
+  if (isAndroid) { btnA.classList.add("mine"); document.getElementById("mine-android").hidden = false; }
+  if (isIOS) { btnI.classList.add("mine"); document.getElementById("mine-ios").hidden = false; }
+  function montrer(quoi) {
+    howA.hidden = quoi !== "android"; howI.hidden = quoi !== "ios";
+    btnA.setAttribute("aria-expanded", String(quoi === "android"));
+    btnI.setAttribute("aria-expanded", String(quoi === "ios"));
+    (quoi === "android" ? howA : howI).scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  btnA.addEventListener("click", () => {
+    const msg = document.getElementById("android-msg");
+    if (invite) {
+      const p = invite; invite = null;
+      p.prompt();
+      p.userChoice.then(c => {
+        if (c.outcome === "accepted") appStatus("Installation en cours : notre icône va apparaître sur votre écran d’accueil.");
+        else { msg.textContent = "Installation annulée. Vous pouvez la faire plus tard en suivant ces étapes :"; montrer("android"); }
+      });
+      return;
+    }
+    msg.textContent = standalone ? "L’application est déjà installée sur cet appareil."
+      : isAndroid ? "Votre navigateur ne propose pas l’installation en une touche. Suivez ces étapes :"
+      : "Ouvrez cette page sur votre téléphone Android, puis touchez à nouveau ce bouton. Vous pouvez aussi suivre ces étapes :";
+    montrer("android");
+  });
+  btnI.addEventListener("click", () => {
+    document.getElementById("ios-msg").textContent = standalone ? "L’application est déjà installée sur cet appareil."
+      : isIOS ? "Suivez ces quatre étapes :" : "Ouvrez cette page sur votre iPhone ou votre iPad, puis suivez ces étapes :";
+    montrer("ios");
+  });
+
+  /* ---------- Statistiques (GoatCounter, si activé) : appels et demandes ---------- */
+  document.addEventListener("click", e => {
+    const a = e.target.closest("[data-stat]");
+    if (a && window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: a.dataset.stat, event: true });
+  });
+}
+</script>
+</body>
+</html>

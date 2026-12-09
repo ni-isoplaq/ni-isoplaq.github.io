@@ -1,0 +1,45 @@
+# Lit le Google Doc (textes), le Google Sheet (coordonnées) et l'agenda Google toutes les heures,
+# réassemble le site et l'enregistre s'il a changé : le site en ligne se met alors à jour tout seul.
+name: Mise à jour depuis Google
+
+on:
+  schedule:
+    - cron: "23 * * * *"   # toutes les heures, à la 23e minute
+  workflow_dispatch:         # bouton « Run workflow » pour lancer une mise à jour à la main
+  push:
+    paths: ["source/**"]     # et après chaque changement du modèle ou des réglages
+
+permissions:
+  contents: write
+
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt -r source/requirements.txt
+      - name: Lire Google
+        id: google
+        continue-on-error: true    # une source illisible ne bloque pas les autres
+        env:
+          AGENDA_ICS: ${{ secrets.AGENDA_ICS }}
+        run: python tools/maj_google.py
+      - name: Assembler le site
+        run: python source/build.py
+      - name: Enregistrer le site s'il a changé
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "maj-google"
+            git config user.email "maj-google@users.noreply.github.com"
+            git add -A
+            git commit -m "Contenu mis à jour depuis Google"
+            git push
+          fi
+      - name: Signaler une source Google illisible
+        if: steps.google.outcome == 'failure'
+        run: |
+          echo "::error::Une source Google n'a pas pu être lue : voir le détail à l'étape « Lire Google »."
+          exit 1

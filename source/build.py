@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Assemble le site à partir de source/template.html et des données de data/ :
+index.html, manifest.webmanifest, sw.js, icons/, robots.txt et sitemap.xml.
+
+Usage (depuis la racine du dépôt) :
+    python3 source/build.py
+
+Les données viennent de Google, lues par tools/maj_google.py :
+    data/contenu.json  ← le Google Doc (textes du site)
+    data/infos.json    ← le Google Sheet, onglet « Infos » (coordonnées, mentions légales)
+    data/agenda.json   ← l'agenda Google (fermetures, salons, rendez-vous publics)
+"""
+import datetime
+import html
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+VERSION = "1.0.0"
+DATE = "9 décembre 2026"      # date affichée en pied de page avec la version
+
+RACINE = Path(__file__).resolve().parent.parent
+SOURCE = RACINE / "source"
+DATA = RACINE / "data"
+ICONES = RACINE / "icons"
+NAVY, JAUNE = "#0e1d40", "#f7c600"
+HEBERGEUR = "GitHub Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis"
+
+JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+MOIS_COURT = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+# Icônes des cartes, choisies d'après les mots du titre (le premier motif trouvé l'emporte)
+ICONES_PRESTATIONS = [(r"pl[âa]tr|cloison|plaque", "platre"), (r"isol|doublage", "isolation"), (r"plafond", "plafond"),
+                      (r"coordin|artisan|partenaire", "coordination"), (r"r[ée]nov|peinture|am[ée]nag", "renovation")]
+ICONES_ATOUTS = [(r"exp[ée]rience|m[ée]tier", "experience"), (r"confiance", "confiance"), (r"r[ée]seau|partenaire", "reseau"),
+                 (r"organis|soign", "organisation"), (r"bien fait|finition|go[ûu]t", "finition")]
+# Pièces de la maison dessinée → carte de prestation correspondante
+PIECES = {"isolation": r"isol", "cloisons": r"cloison|pl[âa]tr", "plafond": r"plafond",
+          "coordination": r"coordin|artisan", "renovation": r"r[ée]nov"}
+NAV = {"texte": ("presentation", "Présentation"), "cartes": ("prestations", "Prestations"),
+       "atouts": ("atouts", "Nos atouts"), "etapes": ("demarche", "Démarche")}
+LEAD, FERME = ' class="lead"', ' class="ferme"'
+FOND = {"texte": "", "cartes": " soft", "atouts": " dark", "etapes": ""}
+
+STATS = """<script>
+  window.goatcounter = Object.assign(window.goatcounter || {}, {path: function (p) {
+    return (matchMedia("(display-mode: standalone)").matches || navigator.standalone ? "/app" : "") + p;
+  }});
+</script>
+<script data-goatcounter="https://%s.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>"""
+
+
+def esc(texte):
+    return html.escape(str(texte), quote=True)
+
+
+def slug(texte):
+    t = "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:48].strip("-")
+
+
+def charger(nom, defaut):
+    f = DATA / nom
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else defaut
+
+
+def icone(titre, table, defaut="outils"):
+    for motif, nom in table:
+        if re.search(motif, titre, re.I):
+            return nom
+    return defaut
+
+
+def svg_icone(nom):
+    return f'<span class="ico" aria-hidden="true"><svg><use href="#i-{nom}"/></svg></span>'
+
+
+def tel_international(tel):
+    chiffres = re.sub(r"\D", "", tel)
+    if chiffres.startswith("0") and len(chiffres) == 10:
+        return "+33" + chiffres[1:]
+    return ("+" if tel.strip().startswith("+") else "") + chiffres
+
+
+# ---------------------------------------------------------------- dates de l'agenda
+
+def date_fr(d, annee_courante, jour_semaine=True):
+    texte = f"{JOURS[d.weekday()] + ' ' if jour_semaine else ''}{d.day}{'er' if d.day == 1 else ''} {MOIS[d.month - 1]}"
+    return texte + (f" {d.year}" if d.year != annee_courante else "")
+
+
+def heure_fr(t):
+    return f"{t.hour} h" + (f" {t.minute:02d}" if t.minute else "")
+
+
+def evenement(e, aujourdhui):
+    """→ (premier jour, dernier jour, texte des dates)."""
+    if e["journee"]:
+        d0, d1 = datetime.date.fromisoformat(e["debut"]), datetime.date.fromisoformat(e["fin"])
+        heures = ""
+    else:
+        t0, t1 = datetime.datetime.fromisoformat(e["debut"]), datetime.datetime.fromisoformat(e["fin"])
+        d0, d1 = t0.date(), t1.date()
+        heures = f", {heure_fr(t0)} – {heure_fr(t1)}" if d0 == d1 else ""
+    an = aujourdhui.year
+    if d0 <= aujourdhui <= d1 and d1 > d0:
+        texte = f"jusqu’au {date_fr(d1, an)}"
+    elif d0 == d1:
+        texte = date_fr(d0, an) + heures
+    else:
+        texte = f"du {date_fr(d0, an)} au {date_fr(d1, an)}"
+    return d0, d1, texte
+
+
+# ---------------------------------------------------------------- parties de la page
+
+def partie_html(p, ident, nom, liens):
+    titre = esc(p["titre"])
+    fond = FOND.get(p["genre"], "")
+    intro = "".join(f'<p class="sub">{esc(t)}</p>' for t in p.get("intro", []))
+    if p["genre"] == "cartes":
+        cartes = []
+        for c in p["items"]:
+            liste = "".join(f"<li>{esc(t)}</li>" for t in c["points"])
+            textes = "".join(f"<p>{esc(t)}</p>" for t in c["textes"])
+            cartes.append(f'<article class="card" id="{liens[c["titre"]]}">{svg_icone(icone(c["titre"], ICONES_PRESTATIONS))}'
+                          f'<h3>{esc(c["titre"])}</h3>{"<ul>" + liste + "</ul>" if liste else ""}{textes}</article>')
+        if len(cartes) % 3 == 2:          # la grille de trois colonnes se termine par un appel
+            cartes.append('<div class="card call"><h3>Un projet, une question ?</h3>'
+                          '<p>Appelez-nous, ou présentez-nous votre projet en quelques lignes.</p>'
+                          '<a class="btn btn-y" href="tel:{{tel_lien}}" data-stat="appel/prestations">'
+                          '<svg aria-hidden="true"><use href="#i-tel"/></svg>{{telephone}}</a>'
+                          '<a href="#contact">Présenter mon projet</a></div>')
+        corps = f'<h2>{titre}</h2>{intro}<div class="cards">{"".join(cartes)}</div>'
+    elif p["genre"] == "atouts":
+        items = "".join(f'<li>{svg_icone(icone(a["titre"], ICONES_ATOUTS, "experience"))}<h3>{esc(a["titre"])}</h3>'
+                        f'<p>{esc(a["texte"])}</p></li>' for a in p["items"])
+        corps = f'<h2>{titre}</h2>{intro}<ul class="feats">{items}</ul>'
+    elif p["genre"] == "etapes":
+        items = "".join(f'<li><span class="num" aria-hidden="true">{i}</span><h3>{esc(e["titre"])}</h3>'
+                        + "".join(f"<p>{esc(t)}</p>" for t in e["textes"]) + "</li>"
+                        for i, e in enumerate(p["items"], 1))
+        corps = f'<h2>{titre}</h2>{intro}<ol class="steps">{items}</ol>'
+    else:
+        textes = list(p.get("textes", []))
+        citation = ""
+        if len(textes) >= 3 and len(textes[-1]) <= 160:     # la dernière phrase courte, mise en valeur
+            citation = f"<blockquote>{esc(textes.pop())}</blockquote>"
+        points = "".join(f"<li>{esc(t)}</li>" for t in p.get("points", []))
+        corps = (f'<div class="pres"><div class="pres-t"><h2>{titre}</h2>{citation}</div><div class="pres-x">'
+                 + "".join(f"<p>{esc(t)}</p>" for t in p.get("intro", []) + textes)
+                 + (f'<ul class="perks" style="margin-top:1rem">{points}</ul>' if points else "") + "</div></div>")
+    return f'<section class="band{fond}" id="{ident}">\n  <div class="wrap">{corps}</div>\n</section>\n'
+
+
+def assembler():
+    contenu = charger("contenu.json", {"parties": []})
+    infos = charger("infos.json", {})
+    agenda = charger("agenda.json", {"evenements": []})
+    reglages = json.loads((SOURCE / "reglages.json").read_text(encoding="utf-8"))
+    site = (reglages.get("site") or "").strip()
+    if site and not site.endswith("/"):
+        site += "/"
+    aujourdhui = datetime.date.today()
+
+    nom = infos.get("nom") or "Ni Isoplaq"
+    slogan = infos.get("slogan") or "Plâtrerie · Isolation · Rénovation"
+    telephone = infos.get("telephone") or ""
+    email = infos.get("email") or ""
+    tel = tel_international(telephone)
+
+    def nommer(t):                 # le nom de l'entreprise garde son écriture dans les titres en minuscules
+        return re.sub(re.escape(nom), nom, t, flags=re.I)
+
+    parties = contenu.get("parties", [])
+    for p in parties:
+        p["titre"] = nommer(p["titre"])
+        for it in p.get("items", []):
+            it["titre"] = nommer(it["titre"])
+    accueil = parties[0] if parties and parties[0]["genre"] == "accueil" else {"titre": nom, "textes": []}
+    autres = [p for p in parties if p["genre"] != "accueil"]
+
+    # identifiants des rubriques et des cartes
+    nav, vus, liens = [], set(), {}
+    for p in autres:
+        ident, etiquette = NAV.get(p["genre"], (slug(p["titre"]), p["titre"]))
+        if ident in vus:
+            ident, etiquette = slug(p["titre"]) or f"partie-{len(vus)}", p["titre"]
+        vus.add(ident)
+        p["_id"] = ident
+        nav.append((ident, etiquette))
+        for it in p.get("items", []) if p["genre"] == "cartes" else []:
+            liens[it["titre"]] = "p-" + slug(it["titre"])
+    nav += [("contact", "Contact"), ("appli", "Application")]
+    cartes = [it["titre"] for p in autres if p["genre"] == "cartes" for it in p["items"]]
+    repli = next((p["_id"] for p in autres if p["genre"] == "cartes"), "contact")
+
+    def lien_piece(motif):
+        return next((liens[t] for t in cartes if re.search(motif, t, re.I)), repli)
+
+    # accueil
+    textes = accueil.get("textes", [])
+    accueil_html = "".join(f'      <p{LEAD if i == 0 else ""}>{esc(t)}</p>\n' for i, t in enumerate(textes))
+
+    # agenda : prochaines dates, et bandeau pour une fermeture qui approche
+    a_venir = []
+    for e in agenda.get("evenements", []):
+        d0, d1, quand = evenement(e, aujourdhui)
+        if d1 >= aujourdhui:
+            a_venir.append((d0, d1, quand, e))
+    exemple = " (exemple)" if agenda.get("exemple") else ""
+    alerte = ""
+    for d0, d1, quand, e in a_venir:
+        if e["fermeture"] and d0 <= aujourdhui + datetime.timedelta(days=30):
+            alerte = f'<p class="alerte" role="status">{esc(e["titre"])}, {esc(quand)}.{exemple}</p>'
+            break
+    agenda_html = ""
+    if a_venir:
+        lignes = []
+        for d0, d1, quand, e in a_venir[:4]:
+            jour = max(d0, aujourdhui) if e["fermeture"] else d0
+            details = " · ".join(x for x in (quand[0].upper() + quand[1:], e["lieu"]) if x)
+            lignes.append(f'<li{FERME if e["fermeture"] else ""}><span class="cal" aria-hidden="true">'
+                          f'<span>{MOIS_COURT[jour.month - 1]}</span><b>{jour.day}</b></span><div>'
+                          f'<strong>{esc(e["titre"])}</strong><p>{esc(details)}</p>'
+                          + (f'<p>{esc(e["texte"])}</p>' if e["texte"] else "") + "</div></li>")
+        note = '<p class="note">Dates d’exemple : elles seront remplacées par celles de l’agenda Google.</p>' if exemple else ""
+        agenda_html = f'        <div class="agenda"><h3>À noter</h3><ul>{"".join(lignes)}</ul>{note}</div>'
+
+    # coordonnées et mentions légales
+    coord = []
+    if email:
+        coord.append(f'<li><b>E-mail</b><a href="mailto:{esc(email)}">{esc(email)}</a></li>')
+    for cle_, libelle in (("adresse", "Adresse"), ("zone", "Zone d’intervention"), ("horaires", "Horaires")):
+        if infos.get(cle_):
+            coord.append(f"<li><b>{libelle}</b>{esc(infos[cle_])}</li>")
+    legal = []
+    for cle_, libelle in (("raison_sociale", "Raison sociale"), ("forme", "Forme juridique"), ("siret", "SIRET"),
+                          ("adresse", "Siège"), ("assurance", "Assurance décennale"), ("directeur", "Directeur de la publication")):
+        valeur = infos.get(cle_)
+        legal.append(f"<dt>{libelle}</dt>" + (f"<dd>{esc(valeur)}</dd>" if valeur else '<dd class="todo">À compléter</dd>'))
+    legal.append(f"<dt>Téléphone</dt><dd>{esc(telephone)}</dd>")
+    legal.append(f"<dt>Hébergeur</dt><dd>{esc(HEBERGEUR)}</dd>")
+
+    envoi = ['<button class="btn btn-y" type="button" data-envoi="sms" data-stat="demande/sms">Envoyer par SMS</button>']
+    if email:
+        envoi.append('<button class="btn btn-o" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>')
+    chips = "".join(f'<label class="chip"><input type="checkbox" name="travaux" value="{esc(t)}"><span>{esc(t)}</span></label>'
+                    for t in cartes + ["Autre"])
+
+    # référencement : description et fiche « entreprise » pour les moteurs de recherche
+    description = f"{nom} : {', '.join(cartes).lower()}." if cartes else f"{nom} · {slogan}"
+    if textes:
+        description += " " + textes[0]
+    description = description[:300]
+    fiche = {"@context": "https://schema.org", "@type": "HomeAndConstructionBusiness", "name": nom, "slogan": slogan,
+             "description": description, "telephone": tel}
+    if email:
+        fiche["email"] = email
+    if infos.get("adresse"):
+        fiche["address"] = infos["adresse"]
+    if infos.get("zone"):
+        fiche["areaServed"] = infos["zone"]
+    if site:
+        fiche.update(url=site, image=site + "icons/icon-512.png")
+    if cartes:
+        fiche["makesOffer"] = [{"@type": "Offer", "itemOffered": {"@type": "Service", "name": t}} for t in cartes]
+    jsonld = '<script type="application/ld+json">' + json.dumps(fiche, ensure_ascii=False).replace("<", "\\u003c") + "</script>"
+
+    goat = (reglages.get("goatcounter") or "").strip()
+    premier, _, reste = nom.partition(" ")
+    logo_html = esc(premier.upper()) + (f" <span>{esc(reste.upper())}</span>" if reste else "")
+
+    def logo_svg(fichier):
+        s = (SOURCE / "assets" / fichier).read_text(encoding="utf-8")
+        s = re.sub(r"<title>.*?</title>", "", s).replace('role="img"', 'aria-hidden="true"')
+        return s
+
+    page = (SOURCE / "template.html").read_text(encoding="utf-8")
+    blocs = {
+        "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
+        "ACCUEIL": accueil_html, "PARTIES": "".join(partie_html(p, p["_id"], nom, liens) for p in autres),
+        "CHIPS": chips, "ENVOI": "\n".join(envoi), "COORD": "\n".join(coord), "AGENDA": agenda_html,
+        "ENVOI_EMAIL": f' ou à <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
+        "PIED_EMAIL": f' · <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
+        "PIED_NAV": "\n".join(f'        <li><a href="#{i}">{esc(t)}</a></li>' for i, t in nav),
+        "LEGAL": "\n".join(legal), "JSONLD": jsonld, "STATS": STATS % goat if goat else "",
+        "PIED_STATS": " Les visites sont comptées de façon anonyme, sans cookie (GoatCounter)." if goat else "",
+        "CANONICAL": f'<link rel="canonical" href="{esc(site)}">\n<meta property="og:url" content="{esc(site)}">' if site else "",
+    }
+    for cle_, valeur in blocs.items():
+        page = page.replace(f"<!--@{cle_}-->", valeur)
+    valeurs = {
+        "nom": esc(nom), "slogan": esc(slogan), "telephone": esc(telephone), "tel_lien": esc(tel),
+        "titre_accueil": esc(nommer(accueil["titre"]) or nom), "description": esc(description), "logo_html": logo_html,
+        "image_partage": esc((site or "") + "icons/icon-512.png"), "version": VERSION, "date": DATE,
+        "annee": str(aujourdhui.year), "android_svg": logo_svg("android.svg"), "apple_svg": logo_svg("apple.svg"),
+        "site_json": json.dumps({"tel": tel, "email": email}, ensure_ascii=False).replace("<", "\\u003c"),
+        **{f"lien_{piece}": lien_piece(motif) for piece, motif in PIECES.items()},
+    }
+    for cle_, valeur in valeurs.items():
+        page = page.replace("{{" + cle_ + "}}", valeur)
+    reste_ = re.findall(r"\{\{\w+\}\}|<!--@\w+-->", page)
+    if reste_:
+        raise SystemExit(f"Marques non remplacées dans le modèle : {sorted(set(reste_))}")
+    (RACINE / "index.html").write_text(page, encoding="utf-8")
+    return nom, slogan, description, site
+
+
+# ---------------------------------------------------------------- application installable
+
+def icones():
+    """Icônes de l'application : le toit du logo sur fond bleu nuit, ou source/assets/logo.png s'il existe."""
+    from PIL import Image, ImageDraw          # pip install -r source/requirements.txt
+    ICONES.mkdir(exist_ok=True)
+    logo = SOURCE / "assets" / "logo.png"
+
+    def dessin(taille, part):
+        k = 4                                   # dessin agrandi puis réduit, pour des bords lisses
+        S = taille * k
+        if logo.exists():
+            img = Image.new("RGB", (S, S), "#ffffff")
+            im = Image.open(logo).convert("RGBA")
+            im.thumbnail((int(S * part), int(S * part)), Image.LANCZOS)
+            img.paste(im, ((S - im.width) // 2, (S - im.height) // 2), im)
+            return img.resize((taille, taille), Image.LANCZOS)
+        img = Image.new("RGB", (S, S), NAVY)
+        d = ImageDraw.Draw(img)
+        u = S * part / 64                       # le logo est dessiné sur une grille de 64
+        o = (S - 64 * u) / 2
+
+        def p(x, y):
+            return (o + x * u, o + y * u)
+        d.rectangle([p(14, 10), p(21, 24)], fill="#ffffff")
+        d.line([p(6, 34), p(32, 12), p(58, 34)], fill=JAUNE, width=round(7 * u), joint="curve")
+        for x, y in ((25, 30), (33, 30), (25, 38), (33, 38)):
+            d.rectangle([p(x, y), p(x + 6, y + 6)], fill="#ffffff")
+        bez = [(12, 52), (26, 46), (40, 46), (54, 50)]      # la courbe sous la maison : C 26 46, 40 46, 54 50
+        courbe = [p(*[(1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * e
+                      for a, b, c, e in zip(*bez)]) for t in (i / 40 for i in range(41))]
+        d.line(courbe, fill=JAUNE, width=round(4 * u), joint="curve")
+        return img.resize((taille, taille), Image.LANCZOS)
+
+    dessin(192, .86).save(ICONES / "icon-192.png")
+    dessin(512, .86).save(ICONES / "icon-512.png")
+    dessin(512, .62).save(ICONES / "icon-maskable-512.png")
+    dessin(180, .80).save(ICONES / "apple-touch-icon.png")
+    dessin(32, 1.0).save(ICONES / "favicon-32.png")
+
+
+def application(nom, slogan, description):
+    manifeste = {
+        "id": "./", "name": f"{nom} · {slogan}", "short_name": nom, "description": description,
+        "lang": "fr", "dir": "ltr", "start_url": "./index.html", "scope": "./", "display": "standalone",
+        "background_color": "#ffffff", "theme_color": NAVY,
+        "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                  {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                  {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }
+    (RACINE / "manifest.webmanifest").write_text(json.dumps(manifeste, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    cache = slug(nom) + "-" + VERSION
+    (RACINE / "sw.js").write_text(f"""/* Service worker de {nom}, version {VERSION} */
+const CACHE = "{cache}";
+const SHELL = ["./", "./index.html", "./manifest.webmanifest",
+  "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
+
+self.addEventListener("install", (event) => {{
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  self.skipWaiting();
+}});
+
+self.addEventListener("activate", (event) => {{
+  event.waitUntil(caches.keys().then((keys) =>
+    Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))));
+  self.clients.claim();
+}});
+
+self.addEventListener("fetch", (event) => {{
+  const request = event.request;
+  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  // Toujours demander la dernière version au serveur ; la copie en cache ne sert que sans réseau
+  const reseau = request.mode === "navigate" ? fetch(request.url, {{ cache: "no-cache" }}) : fetch(request, {{ cache: "no-cache" }});
+  event.respondWith(
+    reseau
+      .then((response) => {{
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(request, copy));
+        return response;
+      }})
+      .catch(() => caches.match(request).then((hit) => hit || caches.match("./index.html")))
+  );
+}});
+""", encoding="utf-8")
+
+
+def referencement(site):
+    robots = "User-agent: *\nAllow: /\n" + (f"Sitemap: {site}sitemap.xml\n" if site else "")
+    (RACINE / "robots.txt").write_text(robots, encoding="utf-8")
+    plan = RACINE / "sitemap.xml"
+    if site:
+        plan.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                        f"  <url><loc>{esc(site)}</loc></url>\n</urlset>\n", encoding="utf-8")
+    elif plan.exists():
+        plan.unlink()
+
+
+def main():
+    nom, slogan, description, site = assembler()
+    icones()
+    application(nom, slogan, description)
+    referencement(site)
+    print(f"Site assemblé : index.html, manifest.webmanifest, sw.js, icons/ (version {VERSION})")
+
+
+if __name__ == "__main__":
+    main()
