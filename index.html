@@ -292,7 +292,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .line-del svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .add-line{justify-self:start;min-height:44px;padding:.4rem 1rem;border:1.5px dashed var(--muted);border-radius:10px;background:transparent;color:var(--ink);font:600 .95rem var(--text);cursor:pointer}
 .add-line:hover{border-color:var(--yel-ink)}
-.etat{display:flex;align-items:center;gap:.75rem;font-weight:600}
+.etat{display:grid;gap:.7rem;padding:1rem 1.1rem;border:2px solid var(--yellow);border-radius:14px}
+.etat-l{display:flex;align-items:center;gap:.75rem;font-weight:700}
+.etat .note{margin:0}
+.barre{height:6px;border-radius:3px;background:color-mix(in srgb,var(--yellow) 25%,transparent);overflow:hidden}
+.barre span{display:block;width:35%;height:100%;border-radius:3px;background:var(--yellow-d);animation:barre 1.4s ease-in-out infinite}
+@keyframes barre{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media(prefers-reduced-motion:reduce){.barre span{animation:none;width:100%;opacity:.5}}
 .spin{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid color-mix(in srgb,var(--yellow) 35%,transparent);border-top-color:var(--yellow-d);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -579,7 +585,12 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         <div class="send">
 <button class="btn btn-y" type="button" data-envoi="direct" data-stat="demande/envoi">Envoyer ma demande</button>
         </div>
-        <div class="etat" id="f-etat" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="f-etat-txt"></span></div>
+        <div class="etat" id="f-etat" role="status" hidden>
+          <div class="etat-l"><span class="spin" aria-hidden="true"></span><span id="f-etat-txt"></span></div>
+          <div class="barre" aria-hidden="true"><span></span></div>
+          <p class="ref-l">Votre référence : <b class="ref" id="f-etat-ref"></b></p>
+          <p class="note" id="f-etat-note"></p>
+        </div>
         <div class="done" id="f-echec" role="alert" hidden>
           <p><b>L’envoi n’a pas abouti.</b> Vérifiez votre connexion et réessayez. Vous pouvez aussi nous écrire depuis votre messagerie, en y joignant vos documents, ou nous appeler au <a href="tel:+33613708812">06 13 70 88 12</a>.</p>
           <div class="send"><button class="btn btn-o" type="button" data-envoi="email">Écrire depuis ma messagerie</button></div>
@@ -992,8 +1003,15 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     const choisis = docsChoisis(), n = choisis.length;
     btn.disabled = true;
     $("f-echec").hidden = true;
-    $("f-etat-txt").textContent = n ? `Envoi de votre demande et de ${n} document${n > 1 ? "s" : ""} (${taille(total())})…` : "Envoi de votre demande…";
+    $("f-etat-txt").textContent = n ? `Envoi de votre demande et de ${n > 1 ? `vos ${n} documents` : "votre document"} (${taille(total())})…` : "Envoi de votre demande…";
+    $("f-etat-ref").textContent = laReference();
+    $("f-etat-note").textContent = `Ni Isoplaq enregistre votre demande${n ? ", range vos documents" : ""} et vous envoie un e-mail de confirmation : ` +
+      "cela prend en général 10 à 20 secondes. Merci de ne pas fermer la page.";
     $("f-etat").hidden = false;
+    $("f-etat").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const lent = setTimeout(() => {                    // au-delà de 30 secondes, on le dit
+      $("f-etat-note").textContent = "C’est un peu plus long que d’habitude (connexion lente ou documents lourds) : merci de patienter, l’envoi continue.";
+    }, 30000);
     try {
       const corps = {
         reference: laReference(), nom: v("f-nom"), tel: v("f-tel"), email: v("f-email"), cp: v("f-cp"), commune: commune(), quand: v("f-quand"),
@@ -1014,10 +1032,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     } catch (err) {
       $("f-echec").hidden = false;
     } finally {
+      clearTimeout(lent);
       $("f-etat").hidden = true;
       btn.disabled = false;
     }
   }
+  /* Le programme Google se réveille dès que le visiteur commence à remplir le formulaire : l'envoi sera plus rapide */
+  if (SITE.envoi) form.addEventListener("focusin", () => { fetch(SITE.envoi, { mode: "no-cors", cache: "no-store" }).catch(() => {}); }, { once: true });
   form.addEventListener("submit", e => e.preventDefault());
   form.addEventListener("click", e => {
     const b = e.target.closest("[data-envoi]");
