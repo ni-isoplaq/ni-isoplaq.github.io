@@ -371,6 +371,47 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .todo{color:var(--yellow)}
 .fine{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.14);padding-top:1.25rem;font-size:.875rem;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;justify-content:space-between}
 
+/* Mon projet : suivi de la demande et devis */
+.suivi{display:grid;gap:.75rem;margin-top:1.5rem}
+.suivi-l{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem;padding:1rem 1.15rem;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.suivi-l.pret{border:2px solid var(--yellow);box-shadow:0 6px 22px color-mix(in srgb,var(--yellow) 22%,transparent)}
+.suivi-l>svg{width:44px;height:44px;flex:none;padding:9px;border-radius:12px;background:var(--soft);color:var(--ink);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.suivi-l.pret>svg{background:var(--yellow);color:var(--navy)}
+.suivi-l>div{flex:1 1 220px;display:grid;gap:.1rem}
+.suivi-l span{color:var(--muted);font-size:.92rem}
+.suivi-l .autres{flex-basis:100%;display:flex;flex-wrap:wrap;gap:.25rem .9rem;font-size:.9rem}
+.suivi-l .autres button{padding:0;border:0;background:none;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
+.retrouver{margin-top:1rem;max-width:760px}
+.retrouver summary{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;cursor:pointer;font-weight:600;list-style:none}
+.retrouver summary::-webkit-details-marker{display:none}
+.retrouver summary::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .2s}
+.retrouver[open] summary::before{transform:rotate(45deg)}
+.retrouver-c{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:.75rem;align-items:end;padding:1rem;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.retrouver-c .note{grid-column:1/-1;margin:0}
+.retrouver-c .btn-o{color:var(--ink)}
+@media(max-width:700px){.retrouver-c{grid-template-columns:minmax(0,1fr)}}
+.bar a[href="#contact"]{position:relative}
+.bar a.pret::after{content:"";position:absolute;top:7px;right:12px;width:12px;height:12px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 2px var(--navy)}
+.devis-d{width:min(980px,100vw);height:min(100dvh,1100px);max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:var(--bg);color:var(--ink);overflow:hidden}
+.devis-d[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.devis-d::backdrop{background:rgb(3 7 18/.7)}
+@media(max-width:700px){.devis-d{border-radius:0;width:100vw;height:100dvh}}
+.devis-h{display:flex;align-items:center;gap:1rem;padding:.8rem .8rem .8rem 1.25rem;background:var(--band);color:#fff}
+.devis-h>div{flex:1}
+.devis-h h3{color:#fff;font-size:1.15rem}
+.devis-h p{color:var(--on-band-muted);font-size:.9rem}
+.devis-ferme{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.devis-ferme:hover{background:rgba(255,255,255,.24)}
+.devis-ferme svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.devis-c{overflow:auto;background:var(--soft);padding:12px;display:grid;justify-items:center;align-content:start;gap:12px;overscroll-behavior:contain}
+.devis-c canvas,.devis-c img{display:block;max-width:100%;height:auto;background:#fff;box-shadow:0 2px 12px rgb(0 0 0/.18)}
+.devis-att{display:flex;align-items:center;gap:.75rem;margin:3rem 1rem;color:var(--muted);font-weight:600;text-align:center}
+.devis-a{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:.9rem 1.25rem calc(.9rem + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.devis-a .btn{white-space:normal;text-align:center}
+.devis-a .btn-o{color:var(--ink)}
+.devis-a svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.devis-a .note{flex-basis:100%;margin:0}
+
 /* Barre d'appel sur téléphone */
 .bar{display:none}
 @media(max-width:720px){
@@ -525,6 +566,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   <div class="wrap">
     <h2>Parlons de votre projet</h2>
     <p class="sub"><!--@SOUS_TITRE_CONTACT--></p>
+<!--@SUIVI-->
     <div class="contact">
       <form class="form" id="form" novalidate>
         <div class="row2">
@@ -692,6 +734,19 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   </div>
   <div class="visio-s" id="visio-s"></div>
   <p class="visio-x" id="visio-x"></p>
+</dialog>
+
+<dialog class="devis-d" id="devis-d" aria-labelledby="devis-t">
+  <div class="devis-h">
+    <div><h3 id="devis-t">Votre devis</h3><p id="devis-m"></p></div>
+    <button class="devis-ferme" type="button" data-fermer aria-label="Fermer le devis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="devis-c" id="devis-c"></div>
+  <div class="devis-a">
+    <a class="btn btn-y" id="devis-dl" href="#" download hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger</a>
+    <button class="btn btn-o" type="button" id="devis-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg><span id="devis-mail-t">Recevoir par e-mail</span></button>
+    <p class="note" id="devis-msg" role="status"></p>
+  </div>
 </dialog>
 
 <div class="bar">
@@ -981,6 +1036,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       const r = await rep.json();
       if (!r.ok) throw new Error(r.erreur || "refus");
       $("sent-ref").textContent = r.reference || reference;
+      retenir(r.reference || reference, v("f-email"));
+      suivre([{ reference: r.reference || reference, email: v("f-email"), date: new Date().toISOString().slice(0, 10), devis: [] }]);
       $("sent-mail").textContent = v("f-email");
       $("sent-txt").textContent = `Ni Isoplaq a bien reçu votre demande${n ? (n > 1 ? ` et vos ${n} documents` : " et votre document") : ""}. Nous l’étudions et revenons vers vous par téléphone ou par e-mail.`;
       try { localStorage.removeItem(CLE); } catch (e) {}
@@ -1066,6 +1123,142 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       : isIOS ? "Suivez ces quatre étapes :" : "Ouvrez cette page sur votre iPhone ou votre iPad, puis suivez ces étapes :";
     montrer("ios");
   });
+
+  /* ---------- Mon projet : le devis apparaît dès que Ni Isoplaq l'a déposé dans le dossier de la demande ----------
+     Le navigateur garde la référence et l'adresse e-mail des demandes envoyées (5 au plus) ; le programme Google
+     ne montre un devis qu'avec la référence ET l'adresse e-mail de la demande, et ne l'envoie qu'à cette adresse. */
+  const CLE_DEMANDES = "ni-isoplaq-demandes", FORME_REF = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
+  const echapper = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const mesDemandes = () => { try { return JSON.parse(localStorage.getItem(CLE_DEMANDES) || "[]").filter(x => x && FORME_REF.test(x.reference) && x.email); } catch (e) { return []; } };
+  function retenir(reference, email) {
+    const liste = [{ reference, email }].concat(mesDemandes().filter(x => x.reference !== reference)).slice(0, 5);
+    try { localStorage.setItem(CLE_DEMANDES, JSON.stringify(liste)); } catch (e) {}
+  }
+  const appeler = corps => fetch(SITE.envoi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corps) })
+    .then(r => r.json());
+  const dateLongue = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const ICONE_DEVIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
+  let suivis = [];
+  function afficherSuivi() {
+    const zone = $("suivi");
+    if (!zone) return;
+    zone.innerHTML = suivis.map(s => {
+      const qui = `Demande ${s.reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
+      if (!s.devis.length) return `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : votre devis apparaîtra ici dès qu’il sera prêt.</span></div></div>`;
+      return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span></div>` +
+        `<button class="btn btn-y" type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}" data-stat="devis/voir">Voir mon devis</button>` +
+        (s.devis.length > 1 ? `<div class="autres"><span>Versions précédentes :</span>` + s.devis.slice(1).map(d =>
+          `<button type="button" data-devis="${s.reference}" data-id="${echapper(d.id)}">${echapper(d.nom)}</button>`).join("") + "</div>" : "") + "</div>";
+    }).join("");
+    zone.hidden = !suivis.length;
+    document.querySelector('.bar a[href="#contact"]')?.classList.toggle("pret", suivis.some(s => s.devis.length));
+  }
+  async function verifier(liste) {
+    const r = await appeler({ action: "devis", demandes: liste.map(({ reference, email }) => ({ reference, email })) });
+    if (!r.ok) throw new Error(r.erreur || "refus");
+    return r.demandes.filter(x => !x.inconnue).map(x => Object.assign(x, { email: liste.find(l => l.reference === x.reference).email }));
+  }
+  function suivre(trouvees) {
+    trouvees.forEach(t => { suivis = [t].concat(suivis.filter(s => s.reference !== t.reference)); });
+    afficherSuivi();
+  }
+  if (SITE.envoi && $("suivi")) {
+    const deja = mesDemandes();
+    if (deja.length) setTimeout(() => verifier(deja).then(suivre).catch(() => {}), 800);
+    // « Retrouver mon devis » : avec la référence (e-mail de confirmation) et l'adresse e-mail de la demande
+    const ref = $("r-ref"), mail = $("r-email"), msg = $("r-msg");
+    const refLien = (new URLSearchParams(location.search).get("ref") || "").toUpperCase();
+    if (FORME_REF.test(refLien) && !deja.some(d => d.reference === refLien)) {
+      $("retrouver").open = true;
+      ref.value = refLien;
+    }
+    $("r-ok").addEventListener("click", async () => {
+      const r = ref.value.toUpperCase().replace(/\s+/g, "").replace(/^NI(\d)/, "NI-$1"), e = mail.value.trim();
+      if (!FORME_REF.test(r)) { msg.textContent = "La référence ressemble à NI-261210-K7QM : vous la trouvez dans l’e-mail de confirmation de votre demande."; ref.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) { msg.textContent = "Indiquez l’adresse e-mail donnée lors de votre demande."; mail.focus(); return; }
+      $("r-ok").disabled = true;
+      msg.textContent = "Recherche de votre demande…";
+      try {
+        const t = await verifier([{ reference: r, email: e }]);
+        if (!t.length) { msg.textContent = "Nous ne trouvons pas cette demande : vérifiez la référence et l’adresse e-mail (celles de votre demande)."; return; }
+        retenir(r, e);
+        suivre(t);
+        msg.textContent = t[0].devis.length ? "Demande retrouvée : votre devis est juste au-dessus." : "Demande retrouvée : le devis n’est pas encore prêt, il apparaîtra au-dessus dès qu’il le sera.";
+      } catch (err) {
+        msg.textContent = "La recherche n’a pas abouti : vérifiez votre connexion et réessayez.";
+      } finally { $("r-ok").disabled = false; }
+    });
+  }
+  // la page du devis : voir, télécharger, recevoir par e-mail (à l'adresse de la demande)
+  const pageDevis = $("devis-d");
+  let enCours = null, lienDevis = "", jeton = 0, pdfjs = null;
+  async function montrerPdf(octets, j) {
+    pdfjs = pdfjs || await import(new URL("vendor/pdfjs/pdf.min.mjs", location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", location.href).href;
+    const pdf = await pdfjs.getDocument({ data: octets, standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", location.href).href }).promise;
+    const zone = $("devis-c"), largeur = Math.min(zone.clientWidth - 24, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    zone.innerHTML = "";
+    for (let n = 1; n <= pdf.numPages && j === jeton; n++) {
+      const page = await pdf.getPage(n);
+      const vue = page.getViewport({ scale: largeur / page.getViewport({ scale: 1 }).width * dpr });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(vue.width); canvas.height = Math.floor(vue.height);
+      canvas.style.width = Math.floor(vue.width / dpr) + "px";
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", `Devis, page ${n} sur ${pdf.numPages}`);
+      zone.append(canvas);
+      await page.render({ canvas, viewport: vue }).promise;
+    }
+  }
+  async function ouvrirDevis(reference, id) {
+    const s = suivis.find(x => x.reference === reference);
+    if (!s) return;
+    const j = ++jeton;
+    enCours = { reference, id, email: s.email };
+    $("devis-m").textContent = `Demande ${reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
+    $("devis-c").innerHTML = '<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement du devis…</p>';
+    $("devis-dl").hidden = true;
+    $("devis-mail-t").textContent = `Recevoir par e-mail (${s.email})`;
+    $("devis-mail").disabled = false;
+    $("devis-msg").textContent = "";
+    pageDevis.showModal();
+    try {
+      const r = await appeler({ action: "devis-fichier", reference, email: s.email, id });
+      if (j !== jeton) return;
+      if (!r.ok) throw new Error(r.erreur);
+      const octets = Uint8Array.from(atob(r.donnees), c => c.charCodeAt(0));
+      if (lienDevis) URL.revokeObjectURL(lienDevis);
+      lienDevis = URL.createObjectURL(new Blob([octets], { type: r.type }));
+      Object.assign($("devis-dl"), { href: lienDevis, download: r.nom, hidden: false });
+      if (r.type === "application/pdf") await montrerPdf(octets, j);
+      else if (/^image\//.test(r.type)) $("devis-c").innerHTML = `<img src="${lienDevis}" alt="Devis, demande ${reference}">`;
+      else $("devis-c").innerHTML = '<p class="devis-att">Ce document ne s’affiche pas ici : téléchargez-le, ou recevez-le par e-mail.</p>';
+    } catch (err) {
+      if (j !== jeton) return;
+      $("devis-c").innerHTML = `<p class="devis-att">${echapper(err && err.message && !/fetch|network|JSON/i.test(err.message) ? err.message : "Le devis n’a pas pu être chargé.")} Vérifiez votre connexion et réessayez, ou appelez-nous.</p>`;
+    }
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-devis]");
+    if (b) ouvrirDevis(b.dataset.devis, b.dataset.id);
+  });
+  if (pageDevis) {
+    pageDevis.addEventListener("click", e => { if (e.target === pageDevis || e.target.closest("[data-fermer]")) pageDevis.close(); });
+    pageDevis.addEventListener("close", () => { jeton++; });
+    $("devis-mail").addEventListener("click", async () => {
+      const b = $("devis-mail"), m = $("devis-msg");
+      b.disabled = true;
+      m.textContent = "Envoi du devis…";
+      try {
+        const r = await appeler(Object.assign({ action: "devis-email" }, enCours));
+        m.textContent = r.ok ? `C’est envoyé à ${r.email} : il arrive dans quelques minutes (pensez à regarder les indésirables).` : r.erreur;
+        if (!r.ok) b.disabled = false;
+      } catch (err) {
+        m.textContent = "L’envoi n’a pas abouti : vérifiez votre connexion et réessayez.";
+        b.disabled = false;
+      }
+    });
+  }
 
   /* ---------- Nos réalisations : visionneuse plein écran, avec comparaison avant / après ---------- */
   const REALS = JSON.parse(document.getElementById("reals-data")?.textContent || "[]");

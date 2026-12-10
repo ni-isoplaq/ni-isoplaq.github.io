@@ -18,10 +18,16 @@
  * photos ; une photo dont le nom commence par « avant » sert à la comparaison avant / après ; un Google Doc
  * posé dans le sous-dossier (ou la description du sous-dossier) en donne le texte. Une photo posée directement
  * dans « Photos de référence » est une réalisation à elle seule. Seules les photos de ce dossier sont lisibles.
+ *
+ * Devis : un fichier dont le nom commence par « Devis », posé dans le dossier Drive d'une demande, apparaît au client
+ * sur le site (rubrique « Mon projet », bouton jaune « Voir mon devis »). Le client le voit, le télécharge ou se
+ * l'envoie par e-mail, seulement avec la référence ET l'adresse e-mail de sa demande ; l'e-mail part toujours à
+ * l'adresse de la demande, jamais à une autre.
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
 const NOM = "Ni Isoplaq";
+const SITE = "https://ni-isoplaq.github.io/";
 const MAX_FICHIERS = 10;
 const MAX_TOTAL = 25 * 1024 * 1024;                 // au-delà, la demande est refusée (le site limite déjà à 20 Mo)
 const MAX_PIECES_JOINTES = 15 * 1024 * 1024;        // au-delà, l'e-mail donne les liens Drive au lieu des pièces jointes
@@ -158,6 +164,7 @@ function doPost(e) {
   const verrou = LockService.getScriptLock();
   try {
     const d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    if (d.action) return json_(actionDevis_(d));                 // le client consulte son devis
     if (d.site) return json_({ ok: true });                     // champ piège rempli : un robot, on ignore sans le dire
     const nom = texte_(d.nom, 120), tel = texte_(d.tel, 40), email = texte_(d.email, 160);
     const cp = texte_(d.cp, 5), commune = texte_(d.commune, 120), quand = texte_(d.quand, 60);
@@ -198,12 +205,10 @@ function doPost(e) {
     }
     while (!FORME_REFERENCE.test(reference) || reference in dejaPrises) reference = nouvelleReference_(quandRecu);
 
-    // 1. Les documents, dans un dossier à part pour cette demande
-    let dossier = null;
+    // 1. Un dossier pour cette demande : ses documents, et plus tard le devis
+    const dossier = racine.createFolder(reference + " - " + propre_(nom) + " - " + propre_(commune || cp));
     const enregistres = pieces.map(p => {
-      dossier = dossier || racine.createFolder(reference + " - " + propre_(nom) + " - " + propre_(commune || cp));
       const fichier = dossier.createFile(p.blob);
-      fichier.setDescription(p.description);
       return { description: p.description, nomFichier: p.nomFichier, url: fichier.getUrl(), blob: p.blob };
     });
 
@@ -211,7 +216,7 @@ function doPost(e) {
     feuille.appendRow([
       reference, quandRecu, STATUTS[0], nom, "'" + tel, email, "'" + cp, commune, quand, travaux.join(", "), projet,
       enregistres.map((f, i) => (i + 1) + ". " + f.description + " : " + f.nomFichier).join("\n"),
-      dossier ? dossier.getUrl() : ""
+      dossier.getUrl()
     ].map(sansFormule_));
     verrou.releaseLock();
 
@@ -236,8 +241,10 @@ function doPost(e) {
     if (enregistres.length) {
       corps.push("", "Documents (" + enregistres.length + ")" + (lourd ? ", trop lourds pour être joints : les voici dans Google Drive" : ", joints à cet e-mail") + " :");
       corps.push.apply(corps, lignesDocs);
-      corps.push("", "Dossier : " + dossier.getUrl());
     }
+    corps.push("", "Dossier de la demande : " + dossier.getUrl(),
+               "Pour le devis : déposez-le dans ce dossier, avec un nom qui commence par « Devis » (PDF de préférence).",
+               "Le client pourra alors le voir sur le site, rubrique « Mon projet », avec sa référence.");
     MailApp.sendEmail({
       to: DESTINATAIRE,
       replyTo: email,
@@ -264,6 +271,10 @@ function doPost(e) {
           "Merci de la rappeler à chaque échange avec nous : elle nous permet de retrouver votre projet.",
           "Pour compléter votre demande ou nous envoyer d’autres documents, répondez simplement à cet e-mail.",
           "",
+          "Quand votre devis sera prêt, vous pourrez le voir, le télécharger ou le recevoir par e-mail sur notre site,",
+          "rubrique « Mon projet », avec cette référence et votre adresse e-mail :",
+          SITE + "?ref=" + reference + "#contact",
+          "",
           "Votre demande :",
           "Commune des travaux : " + commune + " (" + cp + ")",
           "Travaux : " + (travaux.join(", ") || "non précisé"),
@@ -283,6 +294,101 @@ function doPost(e) {
   } finally {
     try { verrou.releaseLock(); } catch (e) {}
   }
+}
+
+/* ---------- Devis : le client le retrouve sur le site avec sa référence et son adresse e-mail ---------- */
+function actionDevis_(d) {
+  if (d.action === "devis") {                       // quels devis pour les demandes de ce navigateur ?
+    const demandes = (Array.isArray(d.demandes) ? d.demandes : []).slice(0, 5);
+    return { ok: true, demandes: demandes.map(x => {
+      const reference = texte_(x.reference, 20).toUpperCase();
+      const dem = demande_(reference, texte_(x.email, 160));
+      if (!dem) return { reference: reference, inconnue: true };
+      const dossier = dossierDemande_(reference, dem.dossier);
+      return { reference: reference, date: dem.date, devis: dossier ? devisDe_(dossier).map(f => ({
+        id: f.getId(), nom: f.getName(), maj: f.getLastUpdated().toISOString() })) : [] };
+    }) };
+  }
+  const reference = texte_(d.reference, 20).toUpperCase();
+  const dem = demande_(reference, texte_(d.email, 160));
+  if (!dem) return { ok: false, erreur: "Référence ou adresse e-mail inconnue." };
+  const dossier = dossierDemande_(reference, dem.dossier);
+  const fichier = dossier && devisDe_(dossier).filter(f => f.getId() === String(d.id || ""))[0];
+  if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
+  const doc = documentDevis_(fichier, reference);
+  if (d.action === "devis-fichier") {
+    return { ok: true, nom: doc.getName(), type: doc.getContentType(), donnees: Utilities.base64Encode(doc.getBytes()) };
+  }
+  if (d.action === "devis-email") {
+    if (dejaTrop_("envois:" + reference, 5)) return { ok: false, erreur: "Le devis vous a déjà été envoyé plusieurs fois : regardez votre boîte de réception (et les indésirables)." };
+    MailApp.sendEmail({
+      to: dem.email,
+      replyTo: DESTINATAIRE,
+      name: NOM,
+      subject: NOM + " · votre devis, demande " + reference,
+      body: ["Bonjour " + dem.nom + ",", "", "Voici votre devis, pour votre demande " + reference + ".",
+             "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous en rappelant votre référence.",
+             "", "À bientôt,", NOM].join("\n"),
+      attachments: [doc]
+    });
+    return { ok: true, email: dem.email };
+  }
+  return { ok: false, erreur: "Action inconnue." };
+}
+
+function demande_(reference, email) {               // la demande, seulement si la référence ET l'adresse e-mail vont ensemble
+  if (!FORME_REFERENCE.test(reference) || !email) return null;
+  if (dejaTrop_("echecs:" + reference, 10, true) || dejaTrop_("echecs", 300, true)) return null;
+  const feuille = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("FEUILLE")).getSheets()[0];
+  const n = feuille.getLastRow() - 1;
+  const lignes = n > 0 ? feuille.getRange(2, 1, n, COLONNES.length).getValues() : [];
+  const i = c => COLONNES.indexOf(c);
+  const l = lignes.filter(l => String(l[0]).toUpperCase() === reference && String(l[i("E-mail")]).trim().toLowerCase() === email.toLowerCase())[0];
+  if (!l) {                                           // trop d'essais manqués : on ne répond plus pendant une heure
+    dejaTrop_("echecs:" + reference, 10);
+    dejaTrop_("echecs", 300);
+    return null;
+  }
+  const date = l[i("Date")] instanceof Date ? Utilities.formatDate(l[i("Date")], "Europe/Paris", "yyyy-MM-dd") : "";
+  return { nom: String(l[i("Nom")]), email: String(l[i("E-mail")]).trim(), date: date, dossier: String(l[i("Dossier")]) };
+}
+
+function dossierDemande_(reference, adresse) {
+  const m = /folders\/([A-Za-z0-9_-]{10,})/.exec(adresse || "");
+  const connu = m && trouver_(() => DriveApp.getFolderById(m[1]));
+  if (connu && !connu.isTrashed()) return connu;
+  const racine = trouver_(() => DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty("DOSSIER")));
+  const trouves = racine ? racine.searchFolders('title contains "' + reference + '"') : null;
+  while (trouves && trouves.hasNext()) {
+    const d = trouves.next();
+    if (!d.isTrashed() && d.getName().indexOf(reference) === 0) return d;
+  }
+  return null;
+}
+
+function devisDe_(dossier) {                         // les fichiers « Devis… » du dossier, le plus récent d'abord
+  const liste = [];
+  const fichiers = dossier.getFiles();
+  while (fichiers.hasNext()) {
+    const f = fichiers.next();
+    if (!f.isTrashed() && /^devis/i.test(f.getName().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) liste.push(f);
+  }
+  return liste.sort((a, b) => b.getLastUpdated() - a.getLastUpdated());
+}
+
+function documentDevis_(fichier, reference) {       // un Google Doc ou Sheet devient un PDF ; un PDF ou une image reste tel quel
+  const type = fichier.getMimeType();
+  const blob = /^application\/vnd\.google-apps\./.test(type) ? fichier.getAs(MimeType.PDF) : fichier.getBlob();
+  if (!/\.[A-Za-z0-9]{2,5}$/.test(blob.getName())) blob.setName(fichier.getName() + ".pdf");
+  return blob;
+}
+
+function dejaTrop_(cle, max, lireSeulement) {       // compteur sur une heure (essais manqués, e-mails envoyés)
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get(cle) || 0);
+  if (n >= max) return true;
+  if (!lireSeulement) cache.put(cle, String(n + 1), 3600);
+  return false;
 }
 
 /* ---------- Outils ---------- */

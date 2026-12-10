@@ -16,6 +16,7 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   `source/build.py`** ; ne pas les modifier à la main.
 - `data/contenu.json`, `data/infos.json`, `data/agenda.json`, `data/realisations.json` : ce que le robot a lu chez Google.
 - `realisations/` : les photos des chantiers, allégées par le robot ; ne pas les modifier à la main.
+- `vendor/pdfjs/` : PDF.js (Mozilla, licence Apache 2.0), pour afficher les devis dans la page.
 - `tools/maj_google.py` : le robot qui lit le Doc, le Sheet et l’agenda.
 - `tools/apps-script/Code.gs` : le programme Google de l’entreprise : il reçoit les demandes du formulaire et leurs
   documents, et donne au robot les photos du dossier « Photos de référence ».
@@ -157,6 +158,28 @@ Une demande renvoyée deux fois, après une coupure de réseau, n’est enregist
 
 Pour modifier le programme plus tard : **Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle
 version** › **Déployer** ; l’adresse `/exec` ne change pas.
+
+## Devis : le client le retrouve dans « Mon projet »
+
+Chaque demande a son dossier dans Google Drive, « Demandes du site » › `NI-… - Nom - Commune` (lien dans l’e-mail
+reçu et dans la colonne « Dossier » du tableau). **Pour donner un devis au client : le déposer dans ce dossier, avec
+un nom qui commence par « Devis »** (`Devis NI-261210-K7QM.pdf`). PDF de préférence ; un Google Doc ou un Google Sheet
+est changé en PDF ; une photo s’affiche aussi. Pour une nouvelle version, déposer un autre fichier « Devis… » : le
+plus récent est montré en premier, les autres restent dans « Versions précédentes ».
+
+Sur le site, rubrique « Mon projet » (formulaire) :
+
+- le navigateur qui a envoyé la demande garde sa référence et son adresse e-mail ; quand un devis existe, un
+  **bouton jaune « Voir mon devis »** apparaît (et une pastille jaune sur le bouton « Mon projet » du téléphone) ;
+  sans devis, la demande s’affiche avec « votre devis apparaîtra ici dès qu’il sera prêt » ;
+- depuis un autre appareil : « Vous avez déjà fait une demande ? Retrouvez votre devis », avec la référence et
+  l’adresse e-mail de la demande. Le lien de l’accusé de réception (`…/?ref=NI-…#contact`) remplit la référence ;
+- le devis s’ouvre dans une page que l’on ferme d’une croix (ou Échap) : chaque page du PDF s’affiche (avec
+  [PDF.js](https://github.com/mozilla/pdf.js), rangé dans `vendor/pdfjs/`), **Télécharger**, ou **Recevoir par
+  e-mail**, toujours à l’adresse de la demande, jamais à une autre (5 envois par heure au plus).
+
+Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
+manqués sur une référence, elle est bloquée une heure.
 
 ## Nos réalisations : le dossier « Photos de référence »
 

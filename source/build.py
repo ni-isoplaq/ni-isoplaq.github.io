@@ -311,7 +311,20 @@ def assembler():
         donnees = (f"Ce site ne dépose pas de cookie. Les demandes envoyées avec le formulaire, et leurs documents, sont transmises à "
                    f"{esc(nom)} et conservées dans son espace Google (Gmail et Google Drive), uniquement pour étudier votre projet "
                    f"et vous répondre. Pour les consulter ou les faire supprimer, écrivez à {esc(email or 'l’entreprise')}.")
+        donnees += (" Après l’envoi, la référence et l’adresse e-mail de votre demande restent dans votre navigateur, "
+                    "pour vous montrer votre devis dès qu’il est prêt.")
+        suivi = ('    <div class="suivi" id="suivi" aria-live="polite" hidden></div>\n'
+                 '    <details class="retrouver" id="retrouver"><summary>Vous avez déjà fait une demande ? Retrouvez votre devis</summary>\n'
+                 '      <div class="retrouver-c">\n'
+                 '        <div class="f"><label for="r-ref">Référence de la demande</label><input id="r-ref" placeholder="NI-261210-K7QM" '
+                 'autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="20"></div>\n'
+                 '        <div class="f"><label for="r-email">Adresse e-mail de la demande</label><input id="r-email" type="email" '
+                 'autocomplete="email" inputmode="email"></div>\n'
+                 '        <button class="btn btn-o" type="button" id="r-ok">Rechercher</button>\n'
+                 '        <p class="note" id="r-msg" role="status">Votre référence est dans l’e-mail de confirmation de votre demande.</p>\n'
+                 '      </div>\n    </details>')
     else:
+        suivi = ""
         envoi = ['<button class="btn btn-y" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>']
         note_docs = "Photos des pièces, plans, devis ou diagnostics : ils nous aident à étudier votre projet. " \
                     "Pour chaque document, indiquez ce qu’il représente : votre messagerie s’ouvrira avec votre demande " \
@@ -367,7 +380,7 @@ def assembler():
         "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
         "ACCUEIL": accueil_html, "PARTIES": parties_html,
         "CHIPS": chips, "ENVOI": "\n".join(envoi), "DOCS": docs, "SOUS_TITRE_CONTACT": sous_titre,
-        "NOTE_ENVOI": note_envoi, "DONNEES": donnees, "COORD": "\n".join(coord), "AGENDA": agenda_html,
+        "NOTE_ENVOI": note_envoi, "SUIVI": suivi, "DONNEES": donnees, "COORD": "\n".join(coord), "AGENDA": agenda_html,
         "ENVOI_DEST": f'<a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "notre adresse e-mail",
         "PIED_EMAIL": f' · <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
         "PIED_NAV": "\n".join(f'        <li><a href="#{i}">{esc(t)}</a></li>' for i, t in nav),
