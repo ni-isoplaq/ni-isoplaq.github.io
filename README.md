@@ -94,9 +94,13 @@ Les icônes de l’application reprennent le toit du logo sur fond bleu nuit. Po
 
 ## Formulaire et données personnelles
 
-Le formulaire « Parlons de votre projet » n’envoie rien au site : il prépare un SMS au numéro de l’entreprise,
-ou un e-mail si une adresse est indiquée dans le Sheet, que le visiteur envoie lui-même. Ce qu’il a tapé reste
-dans son navigateur tant qu’il n’a pas envoyé. Le site ne dépose aucun cookie.
+Le formulaire « Parlons de votre projet » n’envoie rien au site : il prépare un e-mail adressé à l’entreprise
+(ligne « E-mail » du Sheet), que le visiteur envoie lui-même depuis sa messagerie. Le visiteur donne obligatoirement
+son nom, son téléphone, son adresse e-mail, le code postal et la commune des travaux, et quelques mots sur son projet.
+Ce qu’il a tapé reste dans son navigateur tant qu’il n’a pas envoyé. Le site ne dépose aucun cookie.
+
+Le code postal tapé est envoyé au service public [geo.api.gouv.fr](https://geo.api.gouv.fr) pour proposer les
+communes qui le portent. Si ce service ne répond pas (pas de réseau, panne), la commune se tape à la main.
 
 ## Statistiques (facultatif)
 

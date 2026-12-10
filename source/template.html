@@ -196,6 +196,11 @@ p{margin:0}
 .form{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,3vw,32px);display:grid;gap:1.1rem}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem}
 @media(max-width:560px){.row2{grid-template-columns:minmax(0,1fr)}}
+.row-cp{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:.5rem 1.1rem}
+.row-cp .note{grid-column:1/-1}
+@media(max-width:560px){.row-cp{grid-template-columns:minmax(0,1fr)}}
+.f-quand{max-width:24rem}
+select:disabled{opacity:.6;cursor:not-allowed}
 .f{display:grid;gap:.35rem}
 .f label,.f legend{font-weight:600;font-size:.95rem}
 .f label{white-space:nowrap}
@@ -435,24 +440,29 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           <div class="f"><label for="f-nom">Nom et prénom</label><input id="f-nom" name="nom" autocomplete="name" required></div>
           <div class="f"><label for="f-tel">Téléphone</label><input id="f-tel" name="tel" type="tel" autocomplete="tel" inputmode="tel" required></div>
         </div>
-        <div class="row2">
-          <div class="f"><label for="f-commune">Commune des travaux</label><input id="f-commune" name="commune" autocomplete="address-level2" required></div>
-          <div class="f"><label for="f-quand">Quand ?</label>
-            <select id="f-quand" name="quand"><option>Dès que possible</option><option>Dans les 3 mois</option><option>Dans 6 mois ou plus</option><option>Je me renseigne</option></select></div>
+        <div class="f"><label for="f-email">Adresse e-mail</label><input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
+        <div class="row-cp">
+          <div class="f"><label for="f-cp">Code postal des travaux</label><input id="f-cp" name="cp" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="31000" required></div>
+          <div class="f"><label for="f-commune" id="f-commune-l">Commune</label>
+            <select id="f-commune" name="commune" disabled><option value="">Tapez d’abord le code postal</option></select>
+            <input id="f-commune-txt" name="commune-saisie" autocomplete="address-level2" placeholder="Nom de la commune" hidden></div>
+          <p class="note" id="f-cp-msg" role="status" hidden></p>
         </div>
+        <div class="f f-quand"><label for="f-quand">Quand ?</label>
+          <select id="f-quand" name="quand"><option>Dès que possible</option><option>Dans les 3 mois</option><option>Dans 6 mois ou plus</option><option>Je me renseigne</option></select></div>
         <fieldset class="f"><legend>Votre projet concerne <small>(plusieurs choix possibles)</small></legend>
           <div class="chips">
 <!--@CHIPS-->
           </div>
         </fieldset>
         <div class="f"><label for="f-msg">Décrivez votre projet</label><textarea id="f-msg" name="message" placeholder="Pièces concernées, surfaces approximatives, ce que vous aimeriez changer…" required></textarea></div>
-        <p class="note" id="f-err" role="alert" hidden>Merci d’indiquer votre nom, votre téléphone, la commune et quelques mots sur votre projet.</p>
+        <p class="note" id="f-err" role="alert" hidden></p>
         <div class="send">
 <!--@ENVOI-->
         </div>
-        <p class="note">Rien n’est enregistré sur ce site : votre message part de votre propre téléphone ou de votre messagerie.</p>
+        <p class="note">Rien n’est enregistré sur ce site : votre message part de votre propre messagerie.</p>
         <div class="done" id="done" hidden>
-          <p><b>Votre message est prêt.</b> Si votre messagerie ne s’est pas ouverte, copiez-le et envoyez-le au <a href="tel:{{tel_lien}}">{{telephone}}</a><!--@ENVOI_EMAIL-->.</p>
+          <p><b>Votre message est prêt.</b> Si votre messagerie ne s’est pas ouverte, copiez-le et envoyez-le à <!--@ENVOI_DEST-->, ou appelez-nous au <a href="tel:{{tel_lien}}">{{telephone}}</a>.</p>
           <pre id="done-txt"></pre>
           <div><button class="btn btn-o" type="button" id="copy">Copier le message</button></div>
         </div>
@@ -551,7 +561,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       </details>
       <details>
         <summary>Données personnelles</summary>
-        <p style="margin-top:.5rem;font-size:.92rem">Ce site n’enregistre aucune donnée personnelle et ne dépose pas de cookie. Le formulaire prépare un message que vous envoyez vous-même, par SMS ou par e-mail.<!--@PIED_STATS--></p>
+        <p style="margin-top:.5rem;font-size:.92rem">Ce site n’enregistre aucune donnée personnelle et ne dépose pas de cookie. Le formulaire prépare un e-mail que vous envoyez vous-même depuis votre messagerie. Le code postal que vous tapez est envoyé au service public geo.api.gouv.fr, uniquement pour proposer les communes correspondantes.<!--@PIED_STATS--></p>
       </details>
     </div>
     <p class="fine"><span>© {{annee}} {{nom}}</span><span>Version {{version}} · mise à jour le {{date}}</span></p>
@@ -583,37 +593,105 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 
   /* ---------- Formulaire : le message part du téléphone ou de la messagerie du visiteur ---------- */
   const form = document.getElementById("form");
-  const champs = ["f-nom", "f-tel", "f-commune", "f-quand", "f-msg"];
+  const champs = ["f-nom", "f-tel", "f-email", "f-cp", "f-quand", "f-msg"];
   const CLE = "ni-isoplaq-brouillon";
+  const $ = id => document.getElementById(id);
+  const travaux = () => [...form.querySelectorAll("input[name=travaux]:checked")].map(c => c.value);
+
+  /* Code postal → communes, d'après le service public geo.api.gouv.fr ; sans réponse, la commune se tape à la main */
+  const cp = $("f-cp"), communeSel = $("f-commune"), communeTxt = $("f-commune-txt"), cpMsg = $("f-cp-msg");
+  const dejaVus = new Map();
+  let manuel = false, requete = null, communeVoulue = "";
+  const commune = () => (manuel ? communeTxt.value : communeSel.value).trim();
+  const cpInfo = t => { cpMsg.textContent = t || ""; cpMsg.hidden = !t; };
+  function options(liste, choix) {
+    communeSel.replaceChildren(...liste.map(([v, t]) => new Option(t, v)));
+    if (choix) communeSel.value = choix;
+  }
+  function saisieManuelle(raison) {
+    manuel = true;
+    communeSel.hidden = true; communeSel.disabled = true;
+    communeTxt.hidden = false;
+    $("f-commune-l").htmlFor = "f-commune-txt";
+    if (!communeTxt.value && communeVoulue) communeTxt.value = communeVoulue;
+    cpInfo(raison);
+  }
+  async function chercher() {
+    const code = cp.value;
+    if (manuel) return;
+    if (requete) requete.abort();
+    if (code.length < 5) { options([["", "Tapez d’abord le code postal"]]); communeSel.disabled = true; cpInfo(""); return; }
+    options([["", "Recherche des communes…"]]); communeSel.disabled = true;
+    requete = new AbortController();
+    try {
+      let noms = dejaVus.get(code);
+      if (!noms) {
+        const rep = await fetch(`https://geo.api.gouv.fr/communes?codePostal=${code}&fields=nom&format=json`, { signal: requete.signal });
+        if (!rep.ok) throw new Error("réponse " + rep.status);
+        noms = [...new Set((await rep.json()).map(c => String(c.nom)))].sort((a, b) => a.localeCompare(b, "fr"));
+        dejaVus.set(code, noms);
+      }
+      if (cp.value !== code) return;
+      if (!noms.length) { options([["", "Aucune commune"]]); cpInfo("Aucune commune ne porte ce code postal : vérifiez-le."); return; }
+      cpInfo(noms.length > 1 ? `${noms.length} communes portent ce code postal : choisissez la vôtre.` : "");
+      options((noms.length > 1 ? [["", "Choisissez la commune"]] : []).concat(noms.map(n => [n, n])),
+              noms.includes(communeVoulue) ? communeVoulue : "");
+      communeSel.disabled = false;
+      enregistrer();
+    } catch (err) {
+      if (err.name !== "AbortError") saisieManuelle("La liste des communes n’a pas pu être chargée : tapez le nom de la commune.");
+    }
+  }
+  cp.addEventListener("input", () => {
+    const propre = cp.value.replace(/\D/g, "").slice(0, 5);
+    if (propre !== cp.value) cp.value = propre;
+    chercher();
+  });
+  communeSel.addEventListener("change", () => { communeVoulue = communeSel.value; if (communeSel.value) cpInfo(""); });
+
+  /* Brouillon gardé dans le navigateur du visiteur, tant qu'il n'a pas envoyé */
+  function enregistrer() {
+    const b = { travaux: travaux(), commune: commune() || communeVoulue };
+    champs.forEach(id => { b[id] = $(id).value; });
+    try { localStorage.setItem(CLE, JSON.stringify(b)); } catch (e) {}
+  }
   try {
     const b = JSON.parse(localStorage.getItem(CLE) || "{}");
-    champs.forEach(id => { if (b[id]) document.getElementById(id).value = b[id]; });
+    champs.forEach(id => { if (b[id]) $(id).value = b[id]; });
     (b.travaux || []).forEach(v => { const c = form.querySelector(`input[name=travaux][value="${CSS.escape(v)}"]`); if (c) c.checked = true; });
+    communeVoulue = b.commune || b["f-commune"] || "";
   } catch (e) {}
-  const travaux = () => [...form.querySelectorAll("input[name=travaux]:checked")].map(c => c.value);
-  form.addEventListener("input", () => {
-    const b = { travaux: travaux() };
-    champs.forEach(id => { b[id] = document.getElementById(id).value; });
-    try { localStorage.setItem(CLE, JSON.stringify(b)); } catch (e) {}
-  });
+  if (cp.value) chercher();
+  form.addEventListener("input", enregistrer);
+
   function message() {
-    const v = id => document.getElementById(id).value.trim();
+    const v = id => $(id).value.trim();
     const t = travaux();
     return [
       `Bonjour, je souhaite vous présenter mon projet${t.length ? " : " + t.join(", ").toLowerCase() : ""}.`,
       "",
       v("f-msg"),
       "",
-      `Commune des travaux : ${v("f-commune")}`,
+      `Commune des travaux : ${commune()} (${v("f-cp")})`,
       `Quand : ${v("f-quand")}`,
-      `${v("f-nom")} · ${v("f-tel")}`
+      `${v("f-nom")} · ${v("f-tel")} · ${v("f-email")}`
     ].join("\n");
   }
   function valide() {
-    const ok = ["f-nom", "f-tel", "f-commune", "f-msg"].every(id => document.getElementById(id).value.trim());
-    document.getElementById("f-err").hidden = ok;
-    if (!ok) ["f-nom", "f-tel", "f-commune", "f-msg"].some(id => { const el = document.getElementById(id); if (!el.value.trim()) { el.focus(); return true; } });
-    return ok;
+    const email = $("f-email").value.trim();
+    const manque = [
+      [$("f-nom"), !$("f-nom").value.trim(), "votre nom"],
+      [$("f-tel"), !$("f-tel").value.trim(), "votre téléphone"],
+      [$("f-email"), !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), email ? "une adresse e-mail complète (elle semble mal tapée)" : "votre adresse e-mail"],
+      [cp, !/^\d{5}$/.test(cp.value), "le code postal des travaux (5 chiffres)"],
+      [manuel ? communeTxt : communeSel, !commune(), "la commune des travaux"],
+      [$("f-msg"), !$("f-msg").value.trim(), "quelques mots sur votre projet"]
+    ].filter(([, vide]) => vide);
+    const err = $("f-err");
+    err.textContent = manque.length ? "Merci d’indiquer " + manque.map(m => m[2]).join(", ").replace(/, ([^,]*)$/, " et $1") + "." : "";
+    err.hidden = !manque.length;
+    if (manque.length) manque[0][0].disabled ? cp.focus() : manque[0][0].focus();
+    return !manque.length;
   }
   function pret(texte) {
     document.getElementById("done-txt").textContent = texte;
@@ -628,12 +706,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     if (!valide()) return;
     const texte = message();
     const t = travaux();
-    if (b.dataset.envoi === "sms") {
-      location.href = `sms:${SITE.tel}?&body=${encodeURIComponent(texte)}`;
-    } else {
-      const sujet = `Projet de travaux${t.length ? " · " + t.join(", ") : ""} · ${document.getElementById("f-commune").value.trim()}`;
-      location.href = `mailto:${SITE.email}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}`;
-    }
+    const sujet = `Projet de travaux${t.length ? " · " + t.join(", ") : ""} · ${commune()}`;
+    location.href = `mailto:${SITE.email}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(texte)}`;
     pret(texte);
   });
   document.getElementById("copy").addEventListener("click", async e => {

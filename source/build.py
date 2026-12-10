@@ -244,9 +244,10 @@ def assembler():
     legal.append(f"<dt>Téléphone</dt><dd>{esc(telephone)}</dd>")
     legal.append(f"<dt>Hébergeur</dt><dd>{esc(HEBERGEUR)}</dd>")
 
-    envoi = ['<button class="btn btn-y" type="button" data-envoi="sms" data-stat="demande/sms">Envoyer par SMS</button>']
-    if email:
-        envoi.append('<button class="btn btn-o" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>')
+    if not email:
+        print("ATTENTION : pas d'adresse e-mail de l'entreprise (Sheet, ligne « E-mail ») : "
+              "le bouton « Envoyer par e-mail » ouvrira un message sans destinataire.")
+    envoi = ['<button class="btn btn-y" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>']
     chips = "".join(f'<label class="chip"><input type="checkbox" name="travaux" value="{esc(t)}"><span>{esc(t)}</span></label>'
                     for t in cartes + ["Autre"])
 
@@ -283,7 +284,7 @@ def assembler():
         "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
         "ACCUEIL": accueil_html, "PARTIES": "".join(partie_html(p, p["_id"], nom, liens) for p in autres),
         "CHIPS": chips, "ENVOI": "\n".join(envoi), "COORD": "\n".join(coord), "AGENDA": agenda_html,
-        "ENVOI_EMAIL": f' ou à <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
+        "ENVOI_DEST": f'<a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "notre adresse e-mail",
         "PIED_EMAIL": f' · <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
         "PIED_NAV": "\n".join(f'        <li><a href="#{i}">{esc(t)}</a></li>' for i, t in nav),
         "LEGAL": "\n".join(legal), "JSONLD": jsonld, "STATS": STATS % goat if goat else "",
