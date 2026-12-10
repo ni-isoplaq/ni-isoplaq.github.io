@@ -244,10 +244,38 @@ def assembler():
     legal.append(f"<dt>Téléphone</dt><dd>{esc(telephone)}</dd>")
     legal.append(f"<dt>Hébergeur</dt><dd>{esc(HEBERGEUR)}</dd>")
 
+    # Envoi des demandes : direct au programme Google de l'entreprise (avec documents) s'il est installé,
+    # sinon par la messagerie du visiteur (les documents s'ajoutent alors en pièces jointes dans sa messagerie)
+    formulaire = (reglages.get("formulaire") or "").strip()
+    if formulaire and not formulaire.startswith("https://script.google.com/macros/s/"):
+        print(f"ATTENTION : l'adresse du formulaire ne ressemble pas à celle d'un Apps Script : {formulaire}")
     if not email:
-        print("ATTENTION : pas d'adresse e-mail de l'entreprise (Sheet, ligne « E-mail ») : "
-              "le bouton « Envoyer par e-mail » ouvrira un message sans destinataire.")
-    envoi = ['<button class="btn btn-y" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>']
+        print("ATTENTION : pas d'adresse e-mail de l'entreprise (Sheet, ligne « E-mail »).")
+    if formulaire:
+        envoi = ['<button class="btn btn-y" type="button" data-envoi="direct" data-stat="demande/envoi">Envoyer ma demande</button>']
+        note_docs = "Photos des pièces, plans, devis ou diagnostics : ils nous aident à étudier votre projet. " \
+                    "Pour chaque document, indiquez ce qu’il représente. Jusqu’à 10 documents, 20 Mo en tout."
+        sous_titre = ("Appelez-nous, ou présentez votre projet ci-dessous en y joignant vos photos, plans ou documents : "
+                      "ils nous aideront à l’étudier.")
+        note_envoi = f"Votre demande et vos documents sont envoyés directement à {esc(nom)}, uniquement pour étudier votre projet et vous répondre."
+        donnees = (f"Ce site ne dépose pas de cookie. Les demandes envoyées avec le formulaire, et leurs documents, sont transmises à "
+                   f"{esc(nom)} et conservées dans son espace Google (Gmail et Google Drive), uniquement pour étudier votre projet "
+                   f"et vous répondre. Pour les consulter ou les faire supprimer, écrivez à {esc(email or 'l’entreprise')}.")
+    else:
+        envoi = ['<button class="btn btn-y" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>']
+        note_docs = "Photos des pièces, plans, devis ou diagnostics : ils nous aident à étudier votre projet. " \
+                    "Pour chaque document, indiquez ce qu’il représente : votre messagerie s’ouvrira avec votre demande " \
+                    "et la liste de vos documents, et vous les y joindrez avant d’envoyer."
+        sous_titre = "Appelez-nous, ou décrivez votre projet ci-dessous : votre demande s’ouvre dans votre messagerie, prête à envoyer."
+        note_envoi = "Rien n’est enregistré sur ce site : votre message part de votre propre messagerie."
+        donnees = ("Ce site n’enregistre aucune donnée personnelle et ne dépose pas de cookie. "
+                   "Le formulaire prépare un e-mail que vous envoyez vous-même depuis votre messagerie.")
+    docs = (f'          <p class="note">{note_docs}</p>\n'
+            '          <div class="lines" id="doc-lines"></div>\n'
+            '          <button type="button" class="add-line" id="doc-add">+ Ajouter un document</button>\n'
+            '          <p class="note" id="files-tot" role="status" hidden></p>')
+    donnees += (" Le code postal que vous tapez est envoyé au service public geo.api.gouv.fr, "
+                "uniquement pour proposer les communes correspondantes.")
     chips = "".join(f'<label class="chip"><input type="checkbox" name="travaux" value="{esc(t)}"><span>{esc(t)}</span></label>'
                     for t in cartes + ["Autre"])
 
@@ -283,7 +311,8 @@ def assembler():
     blocs = {
         "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
         "ACCUEIL": accueil_html, "PARTIES": "".join(partie_html(p, p["_id"], nom, liens) for p in autres),
-        "CHIPS": chips, "ENVOI": "\n".join(envoi), "COORD": "\n".join(coord), "AGENDA": agenda_html,
+        "CHIPS": chips, "ENVOI": "\n".join(envoi), "DOCS": docs, "SOUS_TITRE_CONTACT": sous_titre,
+        "NOTE_ENVOI": note_envoi, "DONNEES": donnees, "COORD": "\n".join(coord), "AGENDA": agenda_html,
         "ENVOI_DEST": f'<a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "notre adresse e-mail",
         "PIED_EMAIL": f' · <a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "",
         "PIED_NAV": "\n".join(f'        <li><a href="#{i}">{esc(t)}</a></li>' for i, t in nav),
@@ -298,7 +327,7 @@ def assembler():
         "titre_accueil": esc(nommer(accueil["titre"]) or nom), "description": esc(description), "logo_html": logo_html,
         "image_partage": esc((site or "") + "icons/icon-512.png"), "version": VERSION, "date": DATE,
         "annee": str(aujourdhui.year), "android_svg": logo_svg("android.svg"), "apple_svg": logo_svg("apple.svg"),
-        "site_json": json.dumps({"tel": tel, "email": email}, ensure_ascii=False).replace("<", "\\u003c"),
+        "site_json": json.dumps({"tel": tel, "email": email, "envoi": formulaire}, ensure_ascii=False).replace("<", "\\u003c"),
         **{f"lien_{piece}": lien_piece(motif) for piece, motif in PIECES.items()},
     }
     for cle_, valeur in valeurs.items():

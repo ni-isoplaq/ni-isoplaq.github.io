@@ -15,10 +15,11 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   `source/build.py`** ; ne pas les modifier à la main.
 - `data/contenu.json`, `data/infos.json`, `data/agenda.json` : ce que le robot a lu chez Google.
 - `tools/maj_google.py` : le robot qui lit le Doc, le Sheet et l’agenda.
+- `tools/apps-script/Code.gs` : le programme Google qui reçoit les demandes du formulaire et leurs documents.
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
-- `source/reglages.json` : les liens des documents Google, l’adresse du site, les statistiques.
+- `source/reglages.json` : les liens des documents Google, l’adresse du site, l’envoi du formulaire, les statistiques.
 - `source/exemples/` : un Doc, un Sheet et un agenda d’exemple, pour essayer sans réseau.
 
 ## Relier les documents Google
@@ -94,13 +95,61 @@ Les icônes de l’application reprennent le toit du logo sur fond bleu nuit. Po
 
 ## Formulaire et données personnelles
 
-Le formulaire « Parlons de votre projet » n’envoie rien au site : il prépare un e-mail adressé à l’entreprise
-(ligne « E-mail » du Sheet), que le visiteur envoie lui-même depuis sa messagerie. Le visiteur donne obligatoirement
-son nom, son téléphone, son adresse e-mail, le code postal et la commune des travaux, et quelques mots sur son projet.
+Le visiteur donne obligatoirement son nom, son téléphone, son adresse e-mail, le code postal et la commune des
+travaux, et quelques mots sur son projet. Il peut ajouter des **documents** (photos, plans, devis, diagnostics),
+une ligne par document : ce que le document représente, puis le fichier (bouton « + Ajouter un document »,
+10 documents et 20 Mo au plus ; les grandes photos sont allégées dans le navigateur avant l’envoi).
 Ce qu’il a tapé reste dans son navigateur tant qu’il n’a pas envoyé. Le site ne dépose aucun cookie.
+
+Chaque demande reçoit une **référence unique**, de la forme `NI-261210-K7QM` (date de la demande, puis 4 signes
+tirés au hasard, sans 0, O, 1, I ni L pour qu’elle se dicte au téléphone sans erreur). C’est la clé de tous les
+échanges qui suivent avec le client : elle s’affiche au client quand il envoie sa demande, ouvre l’objet de
+l’e-mail reçu (on la retrouve donc avec la recherche de Gmail) et, en envoi direct, elle est la première colonne
+du tableau des demandes, le début du nom du dossier Drive et figure dans l’accusé de réception envoyé au client.
+Elle reste la même tant que la demande n’est pas envoyée (même si le visiteur recharge la page) ; « Faire une
+autre demande » en crée une nouvelle.
+
+Deux façons d’envoyer, selon `source/reglages.json`, champ `"formulaire"` :
+
+- **vide** : le bouton « Envoyer par e-mail » ouvre la messagerie du visiteur avec sa demande, adressée à l’entreprise
+  (ligne « E-mail » du Sheet), et la liste de ses documents ; il les joint lui-même avant d’envoyer ;
+- **adresse d’un programme Google** (voir ci-dessous) : le bouton « Envoyer ma demande » envoie tout directement,
+  documents compris ; l’entreprise reçoit un e-mail avec les pièces jointes. Si l’envoi échoue, le visiteur peut
+  encore passer par sa messagerie.
 
 Le code postal tapé est envoyé au service public [geo.api.gouv.fr](https://geo.api.gouv.fr) pour proposer les
 communes qui le portent. Si ce service ne répond pas (pas de réseau, panne), la commune se tape à la main.
+
+## Recevoir les demandes et leurs documents
+
+Le programme `tools/apps-script/Code.gs` reçoit les demandes du site dans le compte Google de l’entreprise.
+Pour chaque demande, il :
+
+- range les documents dans un dossier Google Drive « Demandes du site » › `référence - nom - commune` ;
+- ajoute une ligne au tableau « Demandes du site » : référence, date, **statut** (liste à choisir : nouvelle demande,
+  client contacté, visite prévue, devis envoyé, devis accepté, travaux en cours, terminé, sans suite), puis la demande ;
+- envoie un e-mail à ni.isoplaq@gmail.com, référence en tête de l’objet, documents joints (au-delà de 15 Mo,
+  l’e-mail donne leurs liens Drive). Répondre à cet e-mail répond directement au client ;
+- envoie au client un accusé de réception avec sa référence ; il peut y répondre pour envoyer d’autres documents.
+  (Pour ne pas l’envoyer : `ACCUSE_RECEPTION = false` en haut du programme.)
+
+Une demande renvoyée deux fois, après une coupure de réseau, n’est enregistrée qu’une fois.
+
+À faire une seule fois, **connecté avec le compte ni.isoplaq@gmail.com** :
+
+1. Ouvrir [script.google.com](https://script.google.com) › **Nouveau projet**. Le renommer « Demandes du site ».
+2. Remplacer tout le contenu de `Code.gs` par celui de `tools/apps-script/Code.gs`, puis **Enregistrer**.
+3. Choisir la fonction `installer` dans la liste en haut, puis **Exécuter**. Google demande l’autorisation :
+   **Examiner les autorisations** › choisir le compte › **Paramètres avancés** › **Accéder à Demandes du site
+   (non sécurisé)** › **Autoriser**. (« Non sécurisé » veut seulement dire que Google n’a pas relu ce petit
+   programme personnel.) Un e-mail « la réception des demandes est prête » arrive dans la boîte.
+4. **Déployer** › **Nouveau déploiement** › roue dentée › **Application Web** :
+   *Exécuter en tant que* **Moi**, *Qui peut accéder* **Tout le monde** › **Déployer**.
+5. Copier l’**URL de l’application Web** (elle se termine par `/exec`) et la mettre dans `source/reglages.json`,
+   champ `"formulaire"`. Le site se réassemble tout seul et passe à l’envoi direct.
+
+Pour modifier le programme plus tard : **Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle
+version** › **Déployer** ; l’adresse `/exec` ne change pas.
 
 ## Statistiques (facultatif)
 
