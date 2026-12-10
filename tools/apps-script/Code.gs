@@ -1,8 +1,8 @@
 /**
- * Ni Isoplaq · réception des demandes du site, avec leurs documents.
+ * Ni Isoplaq · programme Google du site : demandes et leurs documents, photos des réalisations.
  *
  * À installer une seule fois, depuis le compte Google de l'entreprise (ni.isoplaq@gmail.com) :
- * la marche à suivre est dans le README du dépôt, partie « Recevoir les demandes et leurs documents ».
+ * la marche à suivre est dans le README du dépôt, partie « Le programme Google : demandes, documents et photos des réalisations ».
  *
  * Chaque demande porte une référence unique, NI-AAMMJJ-XXXX : la clé de tous les échanges qui suivront
  * avec le client (appels, e-mails, devis, chantier). Pour chaque demande envoyée depuis le site, ce programme :
@@ -12,6 +12,12 @@
  *      Répondre à cet e-mail répond directement au client ;
  *   4. envoie au client un accusé de réception qui lui rappelle sa référence.
  * Une demande renvoyée deux fois (coupure réseau pendant l'envoi) n'est enregistrée qu'une fois.
+ *
+ * Il donne aussi au robot du site les photos du dossier Google Drive « Photos de référence », pour la rubrique
+ * « Nos réalisations » : chaque sous-dossier est un chantier (« Salle de bain - Balma - mars 2026 »), avec ses
+ * photos ; une photo dont le nom commence par « avant » sert à la comparaison avant / après ; un Google Doc
+ * posé dans le sous-dossier (ou la description du sous-dossier) en donne le texte. Une photo posée directement
+ * dans « Photos de référence » est une réalisation à elle seule. Seules les photos de ce dossier sont lisibles.
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
@@ -24,6 +30,7 @@ const PREFIXE = "NI";
 const SIGNES = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";    // ni 0, O, 1, I, L : une référence se dicte sans erreur
 const FORME_REFERENCE = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
 const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Devis accepté", "Travaux en cours", "Terminé", "Sans suite"];
+const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
 const COLONNES = ["Référence", "Date", "Statut", "Nom", "Téléphone", "E-mail", "Code postal", "Commune", "Quand", "Travaux", "Projet", "Documents", "Dossier"];
 
@@ -41,6 +48,8 @@ function installer() {
     DriveApp.getFileById(classeur.getId()).moveTo(dossier);
     reglages.setProperty("FEUILLE", classeur.getId());
   }
+  const photos = dossierPhotos_() || DriveApp.createFolder(DOSSIER_PHOTOS);
+  reglages.setProperty("PHOTOS", photos.getId());
   const feuille = classeur.getSheets()[0];
   if (feuille.getLastRow() === 0) {
     feuille.appendRow(COLONNES);
@@ -58,17 +67,90 @@ function installer() {
     subject: "Site " + NOM + " : la réception des demandes est prête",
     body: "Bonjour,\n\nLa réception des demandes du site est installée.\n\n" +
           "Dossier des documents : " + dossier.getUrl() + "\n" +
-          "Tableau des demandes : " + classeur.getUrl() + "\n\n" +
+          "Tableau des demandes : " + classeur.getUrl() + "\n" +
+          "Photos des réalisations (« " + DOSSIER_PHOTOS + " ») : " + photos.getUrl() + "\n\n" +
           "Dernière étape : Déployer › Nouveau déploiement › Application Web (voir le README)."
   });
   Logger.log("Dossier : " + dossier.getUrl());
   Logger.log("Tableau : " + classeur.getUrl());
+  Logger.log("Photos des réalisations : " + photos.getUrl() + " (" + realisations_().realisations.length + " réalisation(s) trouvée(s))");
   Logger.log("Un e-mail de confirmation a été envoyé à " + DESTINATAIRE + ".");
 }
 
-/* ---------- Le site vérifie que le programme répond ---------- */
-function doGet() {
-  return json_({ ok: true, service: "Demandes du site " + NOM });
+/* ---------- Lectures du robot du site : la liste des réalisations, puis chaque photo ---------- */
+function doGet(e) {
+  const quoi = (e && e.parameter && e.parameter.quoi) || "";
+  try {
+    if (quoi === "realisations") return json_(realisations_());
+    if (quoi === "photo") return json_(photo_(String(e.parameter.id || "")));
+    return json_({ ok: true, service: "Site " + NOM });
+  } catch (err) {
+    console.error(err);
+    return json_({ ok: false, erreur: String((err && err.message) || err) });
+  }
+}
+
+function dossierPhotos_() {
+  const reglages = PropertiesService.getScriptProperties();
+  const connu = trouver_(() => DriveApp.getFolderById(reglages.getProperty("PHOTOS")));
+  if (connu && !connu.isTrashed()) return connu;
+  const trouves = DriveApp.getFoldersByName(DOSSIER_PHOTOS);
+  while (trouves.hasNext()) {
+    const d = trouves.next();
+    if (!d.isTrashed()) { reglages.setProperty("PHOTOS", d.getId()); return d; }
+  }
+  return null;
+}
+
+function realisations_() {
+  const racine = dossierPhotos_();
+  if (!racine) return { ok: true, dossier: false, realisations: [] };
+  const liste = [];
+  const lire = dossier => {
+    const photos = [];
+    let texte = "";
+    const fichiers = dossier.getFiles();
+    while (fichiers.hasNext()) {
+      const f = fichiers.next();
+      if (f.isTrashed()) continue;
+      const type = f.getMimeType();
+      if (/^image\//.test(type)) {
+        photos.push({ id: f.getId(), nom: f.getName(), type: type, taille: f.getSize(),
+                      maj: f.getLastUpdated().toISOString(), cree: f.getDateCreated().toISOString(),
+                      description: f.getDescription() || "" });
+      } else if (type === MimeType.GOOGLE_DOCS && !texte) {
+        texte = trouver_(() => DocumentApp.openById(f.getId()).getBody().getText()) || "";
+      }
+    }
+    return { photos: photos, texte: texte };
+  };
+  const racineLue = lire(racine);
+  racineLue.photos.forEach(p => liste.push({ titre: p.nom, description: p.description, photos: [p] }));
+  const sousDossiers = racine.getFolders();
+  while (sousDossiers.hasNext()) {
+    const d = sousDossiers.next();
+    if (d.isTrashed()) continue;
+    const lu = lire(d);
+    if (lu.photos.length) liste.push({ titre: d.getName(), description: lu.texte || d.getDescription() || "", photos: lu.photos });
+  }
+  return { ok: true, realisations: liste };
+}
+
+function photo_(id) {
+  const racine = dossierPhotos_();
+  const f = racine && trouver_(() => DriveApp.getFileById(id));
+  if (!f || f.isTrashed() || !/^image\//.test(f.getMimeType())) return { ok: false, erreur: "Photo introuvable." };
+  // seulement une photo de « Photos de référence » ou de l'un de ses sous-dossiers
+  let permise = false;
+  const parents = f.getParents();
+  while (parents.hasNext() && !permise) {
+    const p = parents.next();
+    if (p.getId() === racine.getId()) permise = true;
+    const grandsParents = p.getParents();
+    while (grandsParents.hasNext() && !permise) permise = grandsParents.next().getId() === racine.getId();
+  }
+  if (!permise) return { ok: false, erreur: "Photo introuvable." };
+  return { ok: true, type: f.getMimeType(), donnees: Utilities.base64Encode(f.getBlob().getBytes()) };
 }
 
 /* ---------- Réception d'une demande ---------- */

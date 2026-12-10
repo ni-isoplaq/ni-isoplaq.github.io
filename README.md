@@ -8,18 +8,22 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
 | **Google Doc** « Textes du site » | tous les textes : accueil, présentation, prestations, atouts, démarche |
 | **Google Sheet**, onglet « Infos » | nom, slogan, téléphone, e-mail, adresse, zone, horaires, mentions légales |
 | **Agenda Google** | le bloc « À noter » (salons, rendez-vous publics) et le bandeau jaune des fermetures |
+| **Dossier Google Drive** « Photos de référence » | la rubrique « Nos réalisations » (photos des chantiers, avant / après) |
 
 ## Contenu du dépôt
 
 - `index.html`, `manifest.webmanifest`, `sw.js`, `icons/`, `robots.txt` : le site et l’application, **produits par
   `source/build.py`** ; ne pas les modifier à la main.
-- `data/contenu.json`, `data/infos.json`, `data/agenda.json` : ce que le robot a lu chez Google.
+- `data/contenu.json`, `data/infos.json`, `data/agenda.json`, `data/realisations.json` : ce que le robot a lu chez Google.
+- `realisations/` : les photos des chantiers, allégées par le robot ; ne pas les modifier à la main.
 - `tools/maj_google.py` : le robot qui lit le Doc, le Sheet et l’agenda.
-- `tools/apps-script/Code.gs` : le programme Google qui reçoit les demandes du formulaire et leurs documents.
+- `tools/apps-script/Code.gs` : le programme Google de l’entreprise : il reçoit les demandes du formulaire et leurs
+  documents, et donne au robot les photos du dossier « Photos de référence ».
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
-- `source/reglages.json` : les liens des documents Google, l’adresse du site, l’envoi du formulaire, les statistiques.
+- `source/reglages.json` : les liens des documents Google, l’adresse du site, l’adresse du programme Google
+  (`"programme_google"`), les statistiques.
 - `source/exemples/` : un Doc, un Sheet et un agenda d’exemple, pour essayer sans réseau.
 
 ## Relier les documents Google
@@ -109,7 +113,7 @@ du tableau des demandes, le début du nom du dossier Drive et figure dans l’ac
 Elle reste la même tant que la demande n’est pas envoyée (même si le visiteur recharge la page) ; « Faire une
 autre demande » en crée une nouvelle.
 
-Deux façons d’envoyer, selon `source/reglages.json`, champ `"formulaire"` :
+Deux façons d’envoyer, selon `source/reglages.json`, champ `"programme_google"` :
 
 - **vide** : le bouton « Envoyer par e-mail » ouvre la messagerie du visiteur avec sa demande, adressée à l’entreprise
   (ligne « E-mail » du Sheet), et la liste de ses documents ; il les joint lui-même avant d’envoyer ;
@@ -120,7 +124,7 @@ Deux façons d’envoyer, selon `source/reglages.json`, champ `"formulaire"` :
 Le code postal tapé est envoyé au service public [geo.api.gouv.fr](https://geo.api.gouv.fr) pour proposer les
 communes qui le portent. Si ce service ne répond pas (pas de réseau, panne), la commune se tape à la main.
 
-## Recevoir les demandes et leurs documents
+## Le programme Google : demandes, documents et photos des réalisations
 
 Le programme `tools/apps-script/Code.gs` reçoit les demandes du site dans le compte Google de l’entreprise.
 Pour chaque demande, il :
@@ -142,14 +146,40 @@ Une demande renvoyée deux fois, après une coupure de réseau, n’est enregist
 3. Choisir la fonction `installer` dans la liste en haut, puis **Exécuter**. Google demande l’autorisation :
    **Examiner les autorisations** › choisir le compte › **Paramètres avancés** › **Accéder à Demandes du site
    (non sécurisé)** › **Autoriser**. (« Non sécurisé » veut seulement dire que Google n’a pas relu ce petit
-   programme personnel.) Un e-mail « la réception des demandes est prête » arrive dans la boîte.
+   programme personnel.) Le programme demande à lire et ranger les fichiers Drive, remplir le tableau, envoyer des
+   e-mails et lire les Google Docs (les textes des réalisations). Il crée le dossier « Photos de référence » s’il
+   n’existe pas encore. Un e-mail « la réception des demandes est prête » arrive dans la boîte.
 4. **Déployer** › **Nouveau déploiement** › roue dentée › **Application Web** :
    *Exécuter en tant que* **Moi**, *Qui peut accéder* **Tout le monde** › **Déployer**.
 5. Copier l’**URL de l’application Web** (elle se termine par `/exec`) et la mettre dans `source/reglages.json`,
-   champ `"formulaire"`. Le site se réassemble tout seul et passe à l’envoi direct.
+   champ `"programme_google"`. Le site se réassemble tout seul : le formulaire passe à l’envoi direct, et la rubrique
+   « Nos réalisations » se remplit avec les photos du dossier « Photos de référence ».
 
 Pour modifier le programme plus tard : **Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle
 version** › **Déployer** ; l’adresse `/exec` ne change pas.
+
+## Nos réalisations : le dossier « Photos de référence »
+
+La rubrique « Nos réalisations » montre les photos du dossier Google Drive **« Photos de référence »** du compte
+ni.isoplaq@gmail.com. Le programme Google (ci-dessus) le trouve par son nom : il n’a pas besoin d’être partagé, et
+seules les photos de ce dossier sont lisibles par le site. Le robot les relit toutes les heures.
+
+- **Un sous-dossier par chantier**, nommé `Titre - Commune - mois année`, par exemple
+  `Isolation des combles - Balma - mars 2026` (la commune et la date sont facultatives ; sans date, c’est celle des
+  photos qui est prise). Les chantiers les plus récents s’affichent en premier.
+- **Les photos** du sous-dossier, dans l’ordre de leur nom (`01 …`, `02 …` pour choisir l’ordre) ; la première sert
+  de couverture. JPEG, PNG ou HEIC (iPhone). 12 photos au plus par chantier, 30 chantiers au plus.
+- **Avant / après** : une photo dont le nom commence par `avant` (`Avant.jpg`) est comparée, avec un curseur à faire
+  glisser, à la première photo du chantier.
+- **Le texte** : un Google Doc posé dans le sous-dossier (n’importe quel nom), ou la description du sous-dossier.
+- La prestation (isolation, cloisons, faux plafond…) est reconnue aux mots du titre et du texte.
+- Une photo posée directement dans « Photos de référence », hors sous-dossier, est une réalisation à elle seule,
+  titrée d’après son nom.
+- Pour retirer une photo ou un chantier du site : le retirer du dossier.
+
+Le robot tourne chaque photo dans le bon sens, la réduit (1600 et 800 pixels) et retire ses données cachées (lieu GPS,
+appareil) avant de la publier. Pensez à ne pas montrer de visages, de plaques ou d’adresses sans l’accord des clients.
+Tant que le dossier est vide, la rubrique invite à demander des photos de chantiers proches du projet.
 
 ## Statistiques (facultatif)
 

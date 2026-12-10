@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Met à jour le contenu du site depuis Google : le Doc (textes), le Sheet (coordonnées) et l'agenda (dates).
+"""Met à jour le contenu du site depuis Google : le Doc (textes), le Sheet (coordonnées), l'agenda (dates)
+et le dossier Drive « Photos de référence » (réalisations).
 
 Usage (depuis la racine du dépôt) :
     python3 tools/maj_google.py              # lit les sources en ligne, indiquées dans source/reglages.json
     python3 tools/maj_google.py --exemples   # lit les fichiers de source/exemples/ (essais, sans réseau)
 
-Écrit data/contenu.json (Doc), data/infos.json (Sheet) et data/agenda.json (agenda), puis le site est
+Écrit data/contenu.json (Doc), data/infos.json (Sheet), data/agenda.json (agenda) et data/realisations.json
+(dossier Google Drive « Photos de référence », lu par le programme Google de l'entreprise, voir
+tools/apps-script/Code.gs) ; les photos, allégées, sont rangées dans realisations/. Le site est ensuite
 assemblé par source/build.py. Une source illisible (lien faux, document non partagé, réseau) garde le
 fichier précédent : le site reste tel quel et le message d'erreur s'affiche dans le journal du robot.
 
@@ -15,6 +18,7 @@ pour ne pas publier l'« adresse secrète au format iCal ».
 import argparse
 import csv
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -32,6 +36,8 @@ EXEMPLES = RACINE / "source" / "exemples"
 REGLAGES = RACINE / "source" / "reglages.json"
 PARIS = ZoneInfo("Europe/Paris")
 JOURS_AGENDA = 180          # l'agenda garde les dates des six prochains mois
+PHOTOS = RACINE / "realisations"
+TAILLES = (800, 1600)       # chaque photo en deux tailles : vignette et grand format (plus grand côté, en pixels)
 
 
 # ---------------------------------------------------------------- téléchargements
@@ -44,7 +50,7 @@ def identifiant(lien):
 
 def telecharger(url):
     req = urllib.request.Request(url, headers={"User-Agent": "site-ni-isoplaq (robot de mise a jour)"})
-    with urllib.request.urlopen(req, timeout=60) as rep:
+    with urllib.request.urlopen(req, timeout=120) as rep:
         brut = rep.read()
         type_ = rep.headers.get("Content-Type", "")
     debut = brut[:200].lstrip().lower()
@@ -257,7 +263,158 @@ def lire_agenda(ics, maintenant):
     return {"evenements": evenements}
 
 
+# ---------------------------------------------------------------- dossier Drive « Photos de référence » → réalisations
+
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+MAX_REALISATIONS, MAX_PHOTOS = 30, 12
+
+
+def mois_annee(texte):
+    """« mars 2026 », « 03/2026 », « 2026-03 » → ("mars 2026", "2026-03") ; sinon None."""
+    t = texte.strip().lower()
+    m = re.fullmatch(r"(%s)\s+(\d{4})" % "|".join(MOIS + ["fevrier", "aout", "decembre"]), t)
+    if m:
+        n = {"fevrier": 2, "aout": 8, "decembre": 12}.get(m.group(1)) or MOIS.index(m.group(1)) + 1
+        return f"{MOIS[n - 1]} {m.group(2)}", f"{m.group(2)}-{n:02d}"
+    m = re.fullmatch(r"(?:\d{1,2}/)?(\d{1,2})/(\d{4})|(\d{4})-(\d{1,2})(?:-\d{1,2})?", t)
+    if m:
+        mois, annee = (m.group(1), m.group(2)) if m.group(2) else (m.group(4), m.group(3))
+        if 1 <= int(mois) <= 12:
+            return f"{MOIS[int(mois) - 1]} {annee}", f"{annee}-{int(mois):02d}"
+    return None
+
+
+def lire_nom(nom):
+    """Nom du dossier d'un chantier (ou d'une photo seule) : « Titre - Commune - mars 2026 », commune et date facultatives."""
+    morceaux = [m.strip() for m in re.split(r"\s+[-–—]\s+", re.sub(r"\.[A-Za-z0-9]{2,5}$", "", nom)) if m.strip()]
+    titre, commune, quand = (morceaux[0] if morceaux else nom), "", None
+    for m in morceaux[1:]:
+        if not quand and mois_annee(m):
+            quand = mois_annee(m)
+        elif not commune:
+            commune = m
+    return titre, commune, quand
+
+
+def preparer_photo(photo, lire, anciennes):
+    """Range la photo dans realisations/, en deux tailles, tournée dans le bon sens et sans ses données cachées
+    (lieu GPS, appareil…). Une photo déjà rangée, et inchangée dans Drive, n'est pas retéléchargée."""
+    from PIL import Image, ImageOps
+    try:
+        from pillow_heif import register_heif_opener     # photos HEIC des iPhone
+        register_heif_opener()
+    except ImportError:
+        pass
+    nom = hashlib.sha1(f"{photo['id']}|{photo.get('maj', '')}".encode()).hexdigest()[:12]
+    fichiers = [PHOTOS / f"{nom}-{t}.jpg" for t in TAILLES]
+    prise = anciennes.get(nom, {}).get("prise", "")
+    if not all(f.exists() for f in fichiers):
+        image = Image.open(io.BytesIO(lire(photo)))
+        exif = image.getexif()
+        date = (exif.get_ifd(0x8769).get(36867) or exif.get(306) or "") if exif else ""
+        prise = re.sub(r"^(\d{4}):(\d{2}):(\d{2}).*", r"\1-\2-\3", str(date)) if re.match(r"\d{4}:\d{2}", str(date)) else ""
+        image = ImageOps.exif_transpose(image)
+        if image.mode != "RGB":
+            fond = Image.new("RGB", image.size, "white")
+            rgba = image.convert("RGBA")
+            fond.paste(rgba, mask=rgba.getchannel("A"))
+            image = fond
+        PHOTOS.mkdir(exist_ok=True)
+        for t, f in zip(TAILLES, fichiers):
+            copie = image.copy()
+            copie.thumbnail((t, t), Image.LANCZOS)
+            copie.save(f, "JPEG", quality=80, optimize=True, progressive=True)   # sans EXIF : rien de caché
+    tailles = []
+    for f in fichiers:
+        with Image.open(f) as im:
+            tailles.append(list(im.size))
+    return {"id": nom, "tailles": tailles, "prise": prise or (photo.get("cree") or "")[:10]}
+
+
+def lire_realisations(liste, lire):
+    """Liste du dossier « Photos de référence » donnée par le programme Google (ou un dossier local pour les essais) :
+    chaque sous-dossier est un chantier, chaque photo posée à la racine est une réalisation à elle seule."""
+    if not liste.get("ok", True):
+        raise RuntimeError(liste.get("erreur") or "le programme Google a refusé")
+    if liste.get("dossier") is False:
+        print("  realisations.json : pas de dossier « Photos de référence » dans Google Drive, rubrique vide")
+    anciennes = {p["id"]: p for r in charger_json("realisations.json").get("realisations", [])
+                 for p in r["photos"] + ([r["avant"]] if r.get("avant") else [])}
+    realisations, problemes, gardees = [], [], set()
+    for r in liste.get("realisations", [])[:MAX_REALISATIONS]:
+        titre, commune, quand = lire_nom(r.get("titre", ""))
+        if not titre:
+            continue
+
+        def photo(p):
+            try:
+                x = preparer_photo(p, lire, anciennes)
+                gardees.add(x["id"])
+                return x
+            except Exception as err:
+                problemes.append(f"« {r.get('titre')} », photo « {p.get('nom')} » : {err}")
+                return None
+
+        photos = sorted(r.get("photos", []), key=lambda p: cle(p.get("nom", "")))
+        avant = next((p for p in photos if cle(p.get("nom", "")).startswith("avant")), None)
+        apres = [p for p in photos if p is not avant][:MAX_PHOTOS]
+        apres = [x for x in map(photo, apres) if x]
+        avant = photo(avant) if avant else None
+        if not apres:
+            problemes.append(f"« {r.get('titre')} » : aucune photo lisible, réalisation pas affichée")
+            continue
+        dates = sorted(x["prise"] for x in apres + ([avant] if avant else []) if x["prise"])
+        if not quand and dates:
+            quand = mois_annee(dates[-1][:7])
+        realisations.append({"titre": titre, "commune": commune, "quand": quand[0] if quand else "",
+                             "texte": nettoyer(r.get("description", "")), "photos": apres, "avant": avant,
+                             "tri": quand[1] if quand else (dates[-1] if dates else "")})
+    realisations.sort(key=lambda x: x["tri"], reverse=True)          # les plus récentes d'abord
+    if PHOTOS.exists():                    # les photos qui ne servent plus sont retirées du site
+        for f in PHOTOS.glob("*.jpg"):
+            if f.name.rsplit("-", 1)[0] not in gardees:
+                f.unlink()
+    return {"realisations": realisations, "_problemes": problemes}
+
+
+def liste_programme(adresse):
+    try:
+        return json.loads(telecharger(adresse + "?" + urllib.parse.urlencode({"quoi": "realisations"})))
+    except (RuntimeError, ValueError):
+        raise RuntimeError("le programme Google ne répond pas comme prévu : vérifiez qu'il est déployé en "
+                           "« Application Web », accès « Tout le monde », et que son adresse est la bonne") from None
+
+
+def photo_programme(adresse):
+    def lire(photo):
+        r = json.loads(telecharger(adresse + "?" + urllib.parse.urlencode({"quoi": "photo", "id": photo["id"]})))
+        if not r.get("ok"):
+            raise RuntimeError(r.get("erreur") or "photo refusée")
+        import base64
+        return base64.b64decode(r["donnees"])
+    return lire
+
+
+def liste_locale(dossier):
+    """Pour les essais : un dossier de l'ordinateur organisé comme « Photos de référence »."""
+    def photos(d):
+        return [{"id": str(f), "nom": f.name, "maj": str(f.stat().st_mtime_ns)} for f in sorted(d.iterdir())
+                if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".heic")]
+    if not dossier.is_dir():
+        return {"ok": True, "dossier": False, "realisations": []}
+    liste = [{"titre": f.name, "photos": [p]} for p in photos(dossier) for f in [Path(p["id"])]]
+    for d in sorted(x for x in dossier.iterdir() if x.is_dir()):
+        texte = d / "description.txt"
+        liste.append({"titre": d.name, "photos": photos(d), "description": texte.read_text(encoding="utf-8") if texte.exists() else ""})
+    return {"ok": True, "realisations": liste}
+
+
 # ---------------------------------------------------------------- écriture
+
+def charger_json(nom):
+    f = DATA / nom
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
 
 def ecrire(nom, donnees):
     f = DATA / nom
@@ -289,19 +446,28 @@ def main():
                 return
             else:
                 donnees = lire(depuis_google())
+            problemes = donnees.pop("_problemes", [])
             ecrire(nom, donnees)
+            for p in problemes:            # une photo illisible : le reste est publié, le robot le signale
+                print(f"  {nom} : ERREUR, {p}", file=sys.stderr)
+            erreurs += bool(problemes)
         except Exception as err:            # une source en panne ne bloque pas les autres
             erreurs += 1
             print(f"  {nom} : ERREUR, fichier gardé tel quel ({err})", file=sys.stderr)
 
     doc, sheet = reglages.get("doc", ""), reglages.get("sheet", "")
     onglet = reglages.get("onglet_infos") or "Infos"
+    programme = (json.loads(REGLAGES.read_text(encoding="utf-8")).get("programme_google") or "").strip()
+    photos_locales = Path(os.environ.get("PHOTOS_LOCALES") or EXEMPLES / "Photos de référence")
     agenda = os.environ.get("AGENDA_ICS") or reglages.get("agenda", "")
     print("Mise à jour depuis " + ("les exemples" if args.exemples else "Google") + " :")
     source("contenu.json", lire_doc, lambda: (EXEMPLES / "contenu.txt").read_text(encoding="utf-8-sig"),
            lambda: texte_doc(doc), doc)
     source("infos.json", lire_infos, lambda: (EXEMPLES / "infos.csv").read_text(encoding="utf-8-sig"),
            lambda: csv_sheet(sheet, onglet), sheet)
+    source("realisations.json",
+           lambda liste: lire_realisations(liste, (lambda p: Path(p["id"]).read_bytes()) if args.exemples else photo_programme(programme)),
+           lambda: liste_locale(photos_locales), lambda: liste_programme(programme), programme)
     source("agenda.json", lambda ics: lire_agenda(ics, maintenant), lambda: (EXEMPLES / "agenda.ics").read_bytes(),
            lambda: telecharger(agenda), agenda)
     return 1 if erreurs else 0

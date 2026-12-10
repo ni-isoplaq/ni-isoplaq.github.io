@@ -86,7 +86,8 @@ p{margin:0}
 .nav a{flex:none;padding:.55rem .7rem;border-radius:8px;text-decoration:none;font-weight:500;font-size:.95rem;color:var(--on-band-muted)}
 .nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
 .menu-btn{display:none}
-@media(max-width:860px){
+@media(min-width:1001px) and (max-width:1200px){.top .wrap{gap:1rem}.nav{gap:0}.nav a{padding:.5rem .5rem;font-size:.92rem}}
+@media(max-width:1000px){
   .top .wrap{min-height:62px}
   .menu-btn{display:inline-flex;align-items:center;gap:.55rem;margin-left:auto;min-height:44px;padding:.45rem 1rem .45rem .8rem;border-radius:999px;border:2px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:700 1rem/1 var(--display);cursor:pointer}
   .menu-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
@@ -163,6 +164,60 @@ p{margin:0}
 .card.call .btn{align-self:flex-start}
 
 /* Atouts */
+/* Nos réalisations : photos des chantiers, et visionneuse plein écran avec comparaison avant / après */
+.reals{list-style:none;margin:2.25rem 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:20px}
+.real{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.real-b{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:0;background:var(--soft);cursor:zoom-in;overflow:hidden}
+.real-b img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
+.real-b:hover img{transform:scale(1.04)}
+.real-b:focus-visible{outline:4px solid var(--yellow);outline-offset:-4px}
+.real-n{position:absolute;right:.65rem;bottom:.65rem;display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .7rem;border-radius:999px;background:rgb(14 29 64/.86);color:#fff;font-size:.82rem;font-weight:600}
+.real-n svg,.real-vide svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.real-n svg{width:16px;height:16px}
+.real-ap{position:absolute;left:.65rem;top:.65rem;padding:.3rem .6rem;border-radius:6px;background:var(--yellow);color:var(--navy);font:800 .72rem/1.2 var(--display);letter-spacing:.05em;text-transform:uppercase}
+.real-t{display:grid;gap:.4rem;padding:1.1rem 1.25rem 1.35rem}
+.real-t h3{font-size:1.15rem}
+.real-tag{justify-self:start;font-size:.78rem;font-weight:700;color:var(--yel-ink);text-decoration:none;text-transform:uppercase;letter-spacing:.05em}
+.real-tag:hover{text-decoration:underline}
+.real-m{color:var(--muted);font-size:.92rem}
+.real-x{color:var(--muted);font-size:.96rem;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.real-vide{margin-top:2.25rem;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.25rem;align-items:start;max-width:860px;padding:1.5rem;border:2px dashed var(--line);border-radius:18px}
+.real-vide>svg{width:56px;height:56px;padding:12px;border-radius:14px;background:var(--yellow);color:var(--navy)}
+.real-vide p{color:var(--muted);margin-top:.5rem}
+.real-vide .acts{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}
+.real-vide .btn-o{color:var(--ink)}
+@media(max-width:600px){.real-vide{grid-template-columns:minmax(0,1fr)}}
+html:has(.visio[open]){overflow:hidden}
+.visio{width:min(1180px,100vw);height:min(100dvh,920px);max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:0;border-radius:18px;background:#070e22;color:#fff;overflow:hidden}
+.visio[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.visio::backdrop{background:rgb(3 7 18/.85)}
+@media(max-width:700px){.visio{border-radius:0;width:100vw;height:100dvh}}
+.visio-h{display:flex;align-items:center;gap:1rem;padding:.75rem .75rem .75rem 1.25rem}
+.visio-h>div{flex:1}
+.visio-h h3{font-size:1.1rem;color:#fff}
+.visio-h p,.visio-c{color:#c0c9de;font-size:.9rem}
+.visio-c{font-variant-numeric:tabular-nums;white-space:nowrap}
+.visio button{display:grid;place-items:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.visio button:hover{background:rgba(255,255,255,.24)}
+.visio button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.visio button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.visio-ferme{width:44px;height:44px;flex:none}
+.visio-s{position:relative;display:grid;place-items:center;min-height:0;padding:0 .75rem;touch-action:pan-y}
+.visio-s>img{width:100%;height:100%;object-fit:contain}
+.visio-pas{position:absolute;top:50%;width:48px;height:48px;margin-top:-24px;background:rgb(7 14 34/.6)!important}
+.visio-pas[data-pas="-1"]{left:1rem}.visio-pas[data-pas="1"]{right:1rem}
+.visio-x{padding:.8rem 1.25rem 1.1rem;color:#dfe5f2;font-size:.96rem;line-height:1.55;max-height:24vh;overflow:auto;white-space:pre-line}
+.cmp{--pos:50%;position:relative;height:100%;max-width:100%;border-radius:8px;overflow:hidden;user-select:none;-webkit-user-select:none}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cmp-av{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+.cmp-e{position:absolute;top:.75rem;padding:.25rem .65rem;border-radius:6px;background:rgb(7 14 34/.78);color:#fff;font:800 .8rem/1.2 var(--display);letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
+.cmp-e1{left:.75rem}.cmp-e2{right:.75rem}
+.cmp-l{position:absolute;top:0;bottom:0;left:var(--pos);width:4px;margin-left:-2px;background:var(--yellow);pointer-events:none}
+.cmp-l::after{content:"";position:absolute;top:50%;left:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:var(--yellow) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230e1d40' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l-6 6 6 6M15 6l6 6-6 6'/%3E%3C/svg%3E") center/26px no-repeat;box-shadow:0 2px 12px rgb(0 0 0/.4)}
+.cmp:has(input:focus-visible) .cmp-l::after{outline:3px solid #fff;outline-offset:2px}
+.cmp input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;-webkit-appearance:none;appearance:none;touch-action:none}
+.cmp input::-webkit-slider-thumb{-webkit-appearance:none;width:2px;height:48px}
+.cmp input::-moz-range-thumb{width:2px;height:48px;border:0}
 .feats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(16px,2vw,28px);margin-top:2.5rem;list-style:none;padding:0}
 .feats li{display:flex;flex-direction:column;gap:.7rem;padding-top:1.25rem;border-top:2px solid rgba(255,255,255,.16)}
 .feats .ico{width:52px;height:52px}
@@ -618,6 +673,16 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   </div>
 </footer>
 
+<dialog class="visio" id="visio" aria-labelledby="visio-t">
+  <div class="visio-h">
+    <div><h3 id="visio-t"></h3><p id="visio-m"></p></div>
+    <span class="visio-c" id="visio-c"></span>
+    <button class="visio-ferme" type="button" data-fermer aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="visio-s" id="visio-s"></div>
+  <p class="visio-x" id="visio-x"></p>
+</dialog>
+
 <div class="bar">
   <a class="btn btn-y" href="tel:{{tel_lien}}" data-stat="appel/barre"><svg aria-hidden="true"><use href="#i-tel"/></svg>Appeler</a>
   <a class="btn btn-o" href="#contact">Mon projet</a>
@@ -980,6 +1045,68 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       : isIOS ? "Suivez ces quatre étapes :" : "Ouvrez cette page sur votre iPhone ou votre iPad, puis suivez ces étapes :";
     montrer("ios");
   });
+
+  /* ---------- Nos réalisations : visionneuse plein écran, avec comparaison avant / après ---------- */
+  const REALS = JSON.parse(document.getElementById("reals-data")?.textContent || "[]");
+  const visio = $("visio"), scene = $("visio-s");
+  let real = null, vues = [], vue = 0;
+  const image = (p, alt) => {
+    const [[l1, h1], [l2, h2]] = p.tailles;
+    return `<img src="realisations/${p.id}-1600.jpg" srcset="realisations/${p.id}-800.jpg ${l1}w, realisations/${p.id}-1600.jpg ${l2}w" ` +
+      `sizes="(max-width: 1180px) 100vw, 1180px" width="${l2}" height="${h2}" alt="${alt.replace(/"/g, "&quot;")}">`;
+  };
+  const fleche = d => `<button class="visio-pas" type="button" data-pas="${d}" aria-label="Photo ${d < 0 ? "précédente" : "suivante"}">` +
+    `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
+  function montrer(i, garder) {
+    vue = (i + vues.length) % vues.length;
+    const v = vues[vue], nom = real.titre;
+    scene.innerHTML = (v.avant
+      ? `<div class="cmp" style="aspect-ratio:${v.apres.tailles[1][0]}/${v.apres.tailles[1][1]}">${image(v.apres, `${nom} : après les travaux`)}` +
+        `<div class="cmp-av">${image(v.avant, `${nom} : avant les travaux`)}</div><span class="cmp-e cmp-e1">Avant</span><span class="cmp-e cmp-e2">Après</span>` +
+        `<span class="cmp-l" aria-hidden="true"></span><input type="range" min="0" max="100" value="50" aria-label="Glisser pour comparer avant et après les travaux"></div>`
+      : image(v.photo, `${nom} : photo ${vue + 1 - (vues[0].avant ? 1 : 0)}`)) + (vues.length > 1 ? fleche(-1) + fleche(1) : "");
+    $("visio-c").textContent = vues.length > 1 ? `${vue + 1} / ${vues.length}` : "";
+    if (garder) scene.querySelector(`[data-pas="${garder}"]`)?.focus();
+    const suivante = vues[(vue + 1) % vues.length];           // la photo suivante se charge d'avance
+    if (suivante.photo) new Image().src = `realisations/${suivante.photo.id}-1600.jpg`;
+  }
+  function ouvrir(i) {
+    real = REALS[i];
+    vues = (real.avant ? [{ avant: real.avant, apres: real.photos[0] }] : []).concat(real.photos.map(p => ({ photo: p })));
+    $("visio-t").textContent = real.titre;
+    $("visio-m").textContent = [real.prestation, real.commune, real.quand].filter(Boolean).join(" · ");
+    $("visio-x").textContent = real.texte || "";
+    $("visio-x").hidden = !real.texte;
+    montrer(0);
+    visio.showModal();
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-real]");
+    if (b) ouvrir(+b.dataset.real);
+  });
+  if (visio) {
+    visio.addEventListener("click", e => {
+      if (e.target === visio || e.target.closest("[data-fermer]")) visio.close();
+      const pas = e.target.closest("[data-pas]");
+      if (pas) montrer(vue + +pas.dataset.pas, pas.dataset.pas);
+    });
+    visio.addEventListener("input", e => {
+      if (e.target.type === "range") e.target.parentNode.style.setProperty("--pos", e.target.value + "%");
+    });
+    document.addEventListener("keydown", e => {
+      if (!visio.open || e.target.type === "range" || vues.length < 2) return;
+      if (e.key === "ArrowRight") montrer(vue + 1);
+      if (e.key === "ArrowLeft") montrer(vue - 1);
+    });
+    let depart = null;                                        // glisser le doigt pour passer d'une photo à l'autre
+    scene.addEventListener("pointerdown", e => { depart = e.target.type === "range" ? null : [e.clientX, e.clientY]; });
+    scene.addEventListener("pointerup", e => {
+      if (!depart || vues.length < 2) return;
+      const dx = e.clientX - depart[0], dy = e.clientY - depart[1];
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) montrer(vue + (dx < 0 ? 1 : -1));
+      depart = null;
+    });
+  }
 
   /* ---------- Statistiques (GoatCounter, si activé) : appels et demandes ---------- */
   document.addEventListener("click", e => {

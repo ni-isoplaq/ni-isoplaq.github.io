@@ -116,6 +116,52 @@ def evenement(e, aujourdhui):
 
 # ---------------------------------------------------------------- parties de la page
 
+APPAREIL = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.6l1.6-2.2h6.6L16.9 7h2.6A1.5 1.5 0 0 1 21 8.5v9'
+            'A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>')
+
+
+def realisations_html(reals, cartes, liens, nom):
+    """Rubrique « Nos réalisations » : les chantiers du dossier Drive « Photos de référence »."""
+    if not reals:
+        corps = (f'<div class="real-vide">{APPAREIL}<div><h3>Les photos de nos chantiers arrivent</h3>'
+                 '<p>Nous ajoutons ici nos réalisations, au fil des chantiers. En attendant, demandez-nous des photos de travaux '
+                 'proches de votre projet : nous vous les montrerons volontiers.</p>'
+                 '<p class="acts"><a class="btn btn-y" href="#contact">Présenter mon projet</a>'
+                 '<a class="btn btn-o" href="tel:{{tel_lien}}" data-stat="appel/realisations">'
+                 '<svg aria-hidden="true"><use href="#i-tel"/></svg>{{telephone}}</a></p></div></div>')
+        return ('<section class="band" id="realisations">\n  <div class="wrap"><h2>Nos réalisations</h2>'
+                + corps + '</div>\n</section>\n')
+    cartes_li, donnees = [], []
+    for i, r in enumerate(reals):
+        # la prestation, reconnue aux mots du titre et du texte (« isolation », « cloison », « plafond »…)
+        icone_r = icone(r["titre"] + " " + r.get("texte", ""), ICONES_PRESTATIONS, "")
+        prestation = next((c for c in cartes if icone_r and icone(c, ICONES_PRESTATIONS) == icone_r), "")
+        p = r["photos"][0]
+        (l1, h1), (l2, h2) = p["tailles"]
+        n = len(r["photos"]) + (1 if r.get("avant") else 0)
+        meta = " · ".join(x for x in (r.get("commune"), r.get("quand")) if x)
+        cartes_li.append(
+            f'<li class="real"><button class="real-b" type="button" data-real="{i}" '
+            f'aria-label="{esc(r["titre"])} : voir {"les " + str(n) + " photos" if n > 1 else "la photo"}">'
+            f'<img src="realisations/{p["id"]}-800.jpg" srcset="realisations/{p["id"]}-800.jpg {l1}w, realisations/{p["id"]}-1600.jpg {l2}w" '
+            f'sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 400px" width="{l1}" height="{h1}" alt="" loading="lazy" decoding="async">'
+            + ('<span class="real-ap">Avant / après</span>' if r.get("avant") else "")
+            + f'<span class="real-n">{APPAREIL}{n} photo{"s" if n > 1 else ""}</span></button>'
+            f'<div class="real-t">'
+            + (f'<a class="real-tag" href="#{liens[prestation]}">{esc(prestation)}</a>' if prestation else "")
+            + f'<h3>{esc(r["titre"])}</h3>' + (f'<p class="real-m">{esc(meta)}</p>' if meta else "")
+            + (f'<p class="real-x">{esc(r["texte"])}</p>' if r.get("texte") else "") + '</div></li>')
+        donnees.append({"titre": r["titre"], "prestation": prestation, "commune": r.get("commune", ""), "quand": r.get("quand", ""),
+                        "texte": r.get("texte", ""), "avant": ({k: r["avant"][k] for k in ("id", "tailles")} if r.get("avant") else None),
+                        "photos": [{k: x[k] for k in ("id", "tailles")} for x in r["photos"]]})
+    data = json.dumps(donnees, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return ('<section class="band" id="realisations">\n  <div class="wrap"><h2>Nos réalisations</h2>'
+            f'<p class="sub">Quelques chantiers de {esc(nom)}, en photos. Touchez une photo pour l’agrandir'
+            + (" et comparer l’avant et l’après" if any(r.get("avant") for r in reals) else "") + '.</p>'
+            f'<ul class="reals">{"".join(cartes_li)}</ul></div>\n'
+            f'<script type="application/json" id="reals-data">{data}</script>\n</section>\n')
+
+
 def partie_html(p, ident, nom, liens):
     titre = esc(p["titre"])
     fond = FOND.get(p["genre"], "")
@@ -159,6 +205,7 @@ def assembler():
     contenu = charger("contenu.json", {"parties": []})
     infos = charger("infos.json", {})
     agenda = charger("agenda.json", {"evenements": []})
+    reals = charger("realisations.json", {"realisations": []}).get("realisations", [])
     reglages = json.loads((SOURCE / "reglages.json").read_text(encoding="utf-8"))
     site = (reglages.get("site") or "").strip()
     if site and not site.endswith("/"):
@@ -193,6 +240,9 @@ def assembler():
         nav.append((ident, etiquette))
         for it in p.get("items", []) if p["genre"] == "cartes" else []:
             liens[it["titre"]] = "p-" + slug(it["titre"])
+    # « Nos réalisations » prend place juste après les prestations
+    apres = next((k + 1 for k, (i, _) in enumerate(nav) if i == "prestations"), min(1, len(nav)))
+    nav.insert(apres, ("realisations", "Nos réalisations"))
     nav += [("contact", "Contact"), ("appli", "Application")]
     cartes = [it["titre"] for p in autres if p["genre"] == "cartes" for it in p["items"]]
     repli = next((p["_id"] for p in autres if p["genre"] == "cartes"), "contact")
@@ -246,9 +296,9 @@ def assembler():
 
     # Envoi des demandes : direct au programme Google de l'entreprise (avec documents) s'il est installé,
     # sinon par la messagerie du visiteur (les documents s'ajoutent alors en pièces jointes dans sa messagerie)
-    formulaire = (reglages.get("formulaire") or "").strip()
+    formulaire = (reglages.get("programme_google") or "").strip()
     if formulaire and not formulaire.startswith("https://script.google.com/macros/s/"):
-        print(f"ATTENTION : l'adresse du formulaire ne ressemble pas à celle d'un Apps Script : {formulaire}")
+        print(f"ATTENTION : l'adresse du programme Google ne ressemble pas à celle d'un Apps Script : {formulaire}")
     if not email:
         print("ATTENTION : pas d'adresse e-mail de l'entreprise (Sheet, ligne « E-mail »).")
     if formulaire:
@@ -307,10 +357,15 @@ def assembler():
         s = re.sub(r"<title>.*?</title>", "", s).replace('role="img"', 'aria-hidden="true"')
         return s
 
+    parties_html = [partie_html(p, p["_id"], nom, liens) for p in autres]
+    rang = next((k + 1 for k, p in enumerate(autres) if p["genre"] == "cartes"), min(1, len(autres)))
+    parties_html.insert(rang, realisations_html(reals, cartes, liens, nom))
+    parties_html = "".join(parties_html)
+
     page = (SOURCE / "template.html").read_text(encoding="utf-8")
     blocs = {
         "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
-        "ACCUEIL": accueil_html, "PARTIES": "".join(partie_html(p, p["_id"], nom, liens) for p in autres),
+        "ACCUEIL": accueil_html, "PARTIES": parties_html,
         "CHIPS": chips, "ENVOI": "\n".join(envoi), "DOCS": docs, "SOUS_TITRE_CONTACT": sous_titre,
         "NOTE_ENVOI": note_envoi, "DONNEES": donnees, "COORD": "\n".join(coord), "AGENDA": agenda_html,
         "ENVOI_DEST": f'<a href="mailto:{esc(email)}">{esc(email)}</a>' if email else "notre adresse e-mail",
