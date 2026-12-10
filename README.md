@@ -156,8 +156,10 @@ Une demande renvoyée deux fois, après une coupure de réseau, n’est enregist
    champ `"programme_google"`. Le site se réassemble tout seul : le formulaire passe à l’envoi direct, et la rubrique
    « Nos réalisations » se remplit avec les photos du dossier « Photos de référence ».
 
-Pour modifier le programme plus tard : **Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle
-version** › **Déployer** ; l’adresse `/exec` ne change pas.
+Pour mettre à jour le programme : recopier `tools/apps-script/Code.gs` dans le projet et enregistrer, relancer
+`installer` (il retrouve le dossier et le tableau existants, et met en place les tâches automatiques), puis
+**Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle version** › **Déployer** ; l’adresse `/exec`
+ne change pas.
 
 ## Devis : le client le retrouve dans « Mon projet »
 
@@ -177,6 +179,14 @@ Sur le site, rubrique « Mon projet » (formulaire) :
 - le devis s’ouvre dans une page que l’on ferme d’une croix (ou Échap) : chaque page du PDF s’affiche (avec
   [PDF.js](https://github.com/mozilla/pdf.js), rangé dans `vendor/pdfjs/`), **Télécharger**, ou **Recevoir par
   e-mail**, toujours à l’adresse de la demande, jamais à une autre (5 envois par heure au plus).
+
+**Le client est aussi prévenu par e-mail** : 5 à 15 minutes après le dépôt, il reçoit « Votre devis est prêt », le
+devis en pièce jointe et le lien vers « Mon projet » (« nouvelle version de votre devis » pour un devis suivant), et le
+statut de la demande passe à « Devis envoyé » dans le tableau. Les 5 premières minutes laissent le temps de corriger
+une erreur (mauvais fichier, mauvais dossier). **Un brouillon ne doit donc pas s’appeler « Devis… »** : nommez-le
+autrement (« Brouillon … ») et renommez-le quand il est prêt. Ce sont les tâches automatiques du programme Google
+(« prevenirDevis », toutes les 10 minutes, mise en place par `installer`) ; pour ne plus prévenir les clients :
+`ALERTE_DEVIS = false` en haut du programme. Les e-mails envoyés restent dans « Messages envoyés » de Gmail.
 
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.

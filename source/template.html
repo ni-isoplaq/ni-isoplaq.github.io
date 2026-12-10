@@ -1144,7 +1144,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     if (!zone) return;
     zone.innerHTML = suivis.map(s => {
       const qui = `Demande ${s.reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
-      if (!s.devis.length) return `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : votre devis apparaîtra ici dès qu’il sera prêt.</span></div></div>`;
+      if (!s.devis.length) return `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : dès que votre devis sera prêt, vous le recevrez par e-mail, et il apparaîtra ici.</span></div></div>`;
       return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span></div>` +
         `<button class="btn btn-y" type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}" data-stat="devis/voir">Voir mon devis</button>` +
         (s.devis.length > 1 ? `<div class="autres"><span>Versions précédentes :</span>` + s.devis.slice(1).map(d =>

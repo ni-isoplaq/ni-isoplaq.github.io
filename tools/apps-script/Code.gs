@@ -22,12 +22,17 @@
  * Devis : un fichier dont le nom commence par « Devis », posé dans le dossier Drive d'une demande, apparaît au client
  * sur le site (rubrique « Mon projet », bouton jaune « Voir mon devis »). Le client le voit, le télécharge ou se
  * l'envoie par e-mail, seulement avec la référence ET l'adresse e-mail de sa demande ; l'e-mail part toujours à
- * l'adresse de la demande, jamais à une autre.
+ * l'adresse de la demande, jamais à une autre. Quelques minutes après le dépôt d'un devis, le client le reçoit aussi
+ * par e-mail (« Votre devis est prêt ») et le statut de la demande passe à « Devis envoyé » : c'est la tâche
+ * « prevenirDevis », lancée toutes les 10 minutes par Google (installer() la met en place).
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
 const NOM = "Ni Isoplaq";
 const SITE = "https://ni-isoplaq.github.io/";
+const TELEPHONE = "06 13 70 88 12";
+const ALERTE_DEVIS = true;                         // false : ne pas écrire au client quand un devis est déposé
+const ATTENTE_DEVIS = 5;                           // minutes d'attente après le dépôt, pour corriger une erreur de fichier
 const MAX_FICHIERS = 10;
 const MAX_TOTAL = 25 * 1024 * 1024;                 // au-delà, la demande est refusée (le site limite déjà à 20 Mo)
 const MAX_PIECES_JOINTES = 15 * 1024 * 1024;        // au-delà, l'e-mail donne les liens Drive au lieu des pièces jointes
@@ -67,6 +72,10 @@ function installer() {
   }
   // Statut de chaque demande : une liste à choisir, pour suivre le projet
   feuille.getRange("C2:C").setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUTS, true).build());
+  // Toutes les 10 minutes : prévenir les clients dont le devis vient d'être déposé
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === "prevenirDevis")) {
+    ScriptApp.newTrigger("prevenirDevis").timeBased().everyMinutes(10).create();
+  }
   MailApp.sendEmail({
     to: DESTINATAIRE,
     name: NOM + " · site",
@@ -75,12 +84,15 @@ function installer() {
           "Dossier des documents : " + dossier.getUrl() + "\n" +
           "Tableau des demandes : " + classeur.getUrl() + "\n" +
           "Photos des réalisations (« " + DOSSIER_PHOTOS + " ») : " + photos.getUrl() + "\n\n" +
+          "Devis : déposez-le dans le dossier de la demande, avec un nom qui commence par « Devis ». " +
+          "Le client le reçoit par e-mail quelques minutes plus tard, et le voit sur le site.\n\n" +
           "Dernière étape : Déployer › Nouveau déploiement › Application Web (voir le README)."
   });
   Logger.log("Dossier : " + dossier.getUrl());
   Logger.log("Tableau : " + classeur.getUrl());
   Logger.log("Photos des réalisations : " + photos.getUrl() + " (" + realisations_().realisations.length + " réalisation(s) trouvée(s))");
   Logger.log("Un e-mail de confirmation a été envoyé à " + DESTINATAIRE + ".");
+  Logger.log("Prévenir les clients de leur devis : toutes les 10 minutes" + (ALERTE_DEVIS ? "." : " (désactivé : ALERTE_DEVIS = false)."));
 }
 
 /* ---------- Lectures du robot du site : la liste des réalisations, puis chaque photo ---------- */
@@ -271,8 +283,8 @@ function doPost(e) {
           "Merci de la rappeler à chaque échange avec nous : elle nous permet de retrouver votre projet.",
           "Pour compléter votre demande ou nous envoyer d’autres documents, répondez simplement à cet e-mail.",
           "",
-          "Quand votre devis sera prêt, vous pourrez le voir, le télécharger ou le recevoir par e-mail sur notre site,",
-          "rubrique « Mon projet », avec cette référence et votre adresse e-mail :",
+          "Quand votre devis sera prêt, nous vous l’enverrons par e-mail. Vous pourrez aussi le voir et le télécharger",
+          "sur notre site, rubrique « Mon projet », avec cette référence et votre adresse e-mail :",
           SITE + "?ref=" + reference + "#contact",
           "",
           "Votre demande :",
@@ -334,6 +346,83 @@ function actionDevis_(d) {
     return { ok: true, email: dem.email };
   }
   return { ok: false, erreur: "Action inconnue." };
+}
+
+/* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
+function prevenirDevis() {
+  if (!ALERTE_DEVIS) return;
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(5000)) return;
+  try {
+    const reglages = PropertiesService.getScriptProperties();
+    const racine = reglages.getProperty("DOSSIER");
+    const maintenant = new Date();
+    const depuis = Utilities.formatDate(new Date(maintenant.getTime() - 30 * 86400000), "UTC", "yyyy-MM-dd'T'HH:mm:ss");
+    const fichiers = DriveApp.searchFiles("title contains 'Devis' and trashed = false and modifiedDate > '" + depuis + "'");
+    let feuille = null, lignes = null;
+    while (fichiers.hasNext()) {
+      const f = fichiers.next();
+      try {
+        if (reglages.getProperty("prevenu:" + f.getId())) continue;                      // déjà envoyé
+        if (!/^devis/i.test(f.getName().normalize("NFD").replace(/[̀-ͯ]/g, ""))) continue;
+        if (maintenant - f.getLastUpdated() < ATTENTE_DEVIS * 60000) continue;           // déposé il y a moins de 5 minutes
+        const reference = referenceDuDossier_(f, racine);
+        if (!reference) continue;                                                          // pas dans le dossier d'une demande
+        feuille = feuille || SpreadsheetApp.openById(reglages.getProperty("FEUILLE")).getSheets()[0];
+        lignes = lignes || (feuille.getLastRow() > 1 ? feuille.getRange(2, 1, feuille.getLastRow() - 1, COLONNES.length).getValues() : []);
+        const k = lignes.findIndex(l => String(l[0]).toUpperCase() === reference);
+        if (k < 0) continue;
+        const l = lignes[k], col = c => COLONNES.indexOf(c);
+        const email = String(l[col("E-mail")]).trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) continue;
+        const nouvelle = !!reglages.getProperty("devis:" + reference);                    // une version a déjà été envoyée
+        const date = l[col("Date")] instanceof Date ? " du " + Utilities.formatDate(l[col("Date")], "Europe/Paris", "dd/MM/yyyy") : "";
+        MailApp.sendEmail({
+          to: email,
+          replyTo: DESTINATAIRE,
+          name: NOM,
+          subject: NOM + " · " + (nouvelle ? "nouvelle version de votre devis" : "votre devis est prêt") + " (demande " + reference + ")",
+          body: [
+            "Bonjour " + l[col("Nom")] + ",",
+            "",
+            (nouvelle ? "Voici la nouvelle version de votre devis" : "Votre devis est prêt") + ", pour votre demande " + reference + date + ".",
+            "Vous le trouverez en pièce jointe, et aussi sur notre site, rubrique « Mon projet » :",
+            SITE + "?ref=" + reference + "#contact",
+            "",
+            "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous au " + TELEPHONE + " en rappelant votre référence.",
+            "",
+            "À bientôt,",
+            NOM
+          ].join("\n"),
+          attachments: [documentDevis_(f, reference)]
+        });
+        reglages.setProperty("prevenu:" + f.getId(), maintenant.toISOString());
+        reglages.setProperty("devis:" + reference, f.getId());
+        // le statut avance à « Devis envoyé », s'il n'en était pas encore là
+        if (STATUTS.indexOf(String(l[col("Statut")])) < STATUTS.indexOf("Devis envoyé")) {
+          feuille.getRange(k + 2, col("Statut") + 1).setValue("Devis envoyé");
+          l[col("Statut")] = "Devis envoyé";
+        }
+        console.log("Devis " + f.getName() + " envoyé à " + email + " (" + reference + ")");
+      } catch (err) {
+        console.error("Devis " + f.getName() + " : " + err);                              // un fichier en échec n'arrête pas les autres
+      }
+    }
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+function referenceDuDossier_(fichier, racine) {     // la référence du dossier de demande qui contient ce fichier
+  const parents = fichier.getParents();
+  while (parents.hasNext()) {
+    const p = parents.next();
+    const m = /^(NI-\d{6}-[2-9A-HJKMNP-Z]{4}) - /.exec(p.getName());
+    if (!m) continue;
+    const grandsParents = p.getParents();
+    while (grandsParents.hasNext()) if (grandsParents.next().getId() === racine) return m[1];
+  }
+  return null;
 }
 
 function demande_(reference, email) {               // la demande, seulement si la référence ET l'adresse e-mail vont ensemble
