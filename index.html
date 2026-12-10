@@ -544,7 +544,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 <section class="band soft" id="contact">
   <div class="wrap">
     <h2>Parlons de votre projet</h2>
-    <p class="sub">Appelez-nous, ou décrivez votre projet ci-dessous : votre demande s’ouvre dans votre messagerie, prête à envoyer.</p>
+    <p class="sub">Appelez-nous, ou présentez votre projet ci-dessous en y joignant vos photos, plans ou documents : ils nous aideront à l’étudier.</p>
     <div class="contact">
       <form class="form" id="form" novalidate>
         <div class="row2">
@@ -569,7 +569,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         <div class="f"><label for="f-msg">Décrivez votre projet</label><textarea id="f-msg" name="message" placeholder="Pièces concernées, surfaces approximatives, ce que vous aimeriez changer…" required></textarea></div>
         <div class="f">
           <span class="lab">Photos, plans ou documents <small>(facultatif)</small></span>
-          <p class="note">Photos des pièces, plans, devis ou diagnostics : ils nous aident à étudier votre projet. Pour chaque document, indiquez ce qu’il représente : votre messagerie s’ouvrira avec votre demande et la liste de vos documents, et vous les y joindrez avant d’envoyer.</p>
+          <p class="note">Photos des pièces, plans, devis ou diagnostics : ils nous aident à étudier votre projet. Pour chaque document, indiquez ce qu’il représente. Jusqu’à 10 documents, 20 Mo en tout.</p>
           <div class="lines" id="doc-lines"></div>
           <button type="button" class="add-line" id="doc-add">+ Ajouter un document</button>
           <p class="note" id="files-tot" role="status" hidden></p>
@@ -577,14 +577,14 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         <div class="piege" aria-hidden="true"><label for="f-site">Ne pas remplir</label><input id="f-site" name="site" tabindex="-1" autocomplete="off"></div>
         <p class="note" id="f-err" role="alert" hidden></p>
         <div class="send">
-<button class="btn btn-y" type="button" data-envoi="email" data-stat="demande/email">Envoyer par e-mail</button>
+<button class="btn btn-y" type="button" data-envoi="direct" data-stat="demande/envoi">Envoyer ma demande</button>
         </div>
         <div class="etat" id="f-etat" role="status" hidden><span class="spin" aria-hidden="true"></span><span id="f-etat-txt"></span></div>
         <div class="done" id="f-echec" role="alert" hidden>
           <p><b>L’envoi n’a pas abouti.</b> Vérifiez votre connexion et réessayez. Vous pouvez aussi nous écrire depuis votre messagerie, en y joignant vos documents, ou nous appeler au <a href="tel:+33613708812">06 13 70 88 12</a>.</p>
           <div class="send"><button class="btn btn-o" type="button" data-envoi="email">Écrire depuis ma messagerie</button></div>
         </div>
-        <p class="note">Rien n’est enregistré sur ce site : votre message part de votre propre messagerie.</p>
+        <p class="note">Votre demande et vos documents sont envoyés directement à Ni Isoplaq, uniquement pour étudier votre projet et vous répondre.</p>
         <div class="done" id="done" hidden>
           <p><b>Votre message est prêt.</b> Si votre messagerie ne s’est pas ouverte, copiez-le et envoyez-le à <a href="mailto:ni.isoplaq@gmail.com">ni.isoplaq@gmail.com</a>, ou appelez-nous au <a href="tel:+33613708812">06 13 70 88 12</a>.</p>
           <p class="ref-l">Référence de votre demande : <b class="ref" id="done-ref"></b></p>
@@ -708,7 +708,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       </details>
       <details>
         <summary>Données personnelles</summary>
-        <p style="margin-top:.5rem;font-size:.92rem">Ce site n’enregistre aucune donnée personnelle et ne dépose pas de cookie. Le formulaire prépare un e-mail que vous envoyez vous-même depuis votre messagerie. Le code postal que vous tapez est envoyé au service public geo.api.gouv.fr, uniquement pour proposer les communes correspondantes.</p>
+        <p style="margin-top:.5rem;font-size:.92rem">Ce site ne dépose pas de cookie. Les demandes envoyées avec le formulaire, et leurs documents, sont transmises à Ni Isoplaq et conservées dans son espace Google (Gmail et Google Drive), uniquement pour étudier votre projet et vous répondre. Pour les consulter ou les faire supprimer, écrivez à ni.isoplaq@gmail.com. Le code postal que vous tapez est envoyé au service public geo.api.gouv.fr, uniquement pour proposer les communes correspondantes.</p>
       </details>
     </div>
     <p class="fine"><span>© 2026 Ni Isoplaq</span><span>Version 1.0.0 · mise à jour le 9 décembre 2026</span></p>
@@ -732,7 +732,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 
 <script>
 {
-  const SITE = {"tel": "+33613708812", "email": "ni.isoplaq@gmail.com", "envoi": ""};
+  const SITE = {"tel": "+33613708812", "email": "ni.isoplaq@gmail.com", "envoi": "https://script.google.com/macros/s/AKfycbxUAxP4qQDqTpf7chC1vXRhmfJvXbsT_3VBv9IGxeNWBIbIPyqMf5w9sBnLrD_AlmfF/exec"};
 
   /* ---------- Menu des rubriques sur téléphone (bouton « Menu ») ---------- */
   const entete = document.querySelector(".top"), menuBtn = document.getElementById("menu-btn");
