@@ -415,10 +415,15 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .devis-a .btn-o{color:var(--ink)}
 .devis-a svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .devis-a .note{flex-basis:100%;margin:0}
+.devis-a .sm{display:none}
 @media(max-width:700px){
+  .devis-a .lg{display:none}
+  .devis-a .sm{display:inline}
   .devis-a{align-items:stretch;gap:.5rem;padding:.6rem .75rem calc(.6rem + env(safe-area-inset-bottom,0px))}
   .devis-a .btn{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:.3rem;min-height:58px;padding:.45rem .3rem;border-radius:12px;font-size:.84rem;line-height:1.15}
-  .devis-mail-a{display:none}
+  .devis-a #devis-ok-aller{flex-basis:100%;flex-direction:row;min-height:50px;font-size:1rem}
+  .devis-a #devis-ok-aller .lg{display:inline}
+  .devis-a #devis-ok-aller .sm{display:none}
 }
 .devis-p{display:grid;justify-items:center;gap:12px;width:100%}
 .devis-rq{width:min(900px,100%);display:grid;gap:.7rem;margin:.5rem 0 .75rem;padding:1.1rem 1.2rem 1.2rem;border:2px solid var(--yellow);border-radius:14px;background:var(--card)}
@@ -428,6 +433,32 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .devis-rq-a{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
 .devis-rq-ok{margin:0;padding:.75rem .95rem;border-radius:10px;background:color-mix(in srgb,var(--yellow) 22%,var(--card));color:var(--ink);font-weight:600}
 .suivi-l .rq{color:var(--ink);font-weight:600}
+.suivi-l.ok{border-color:#1f8f50;box-shadow:0 6px 22px rgb(31 143 80/.16)}
+.suivi-l.ok>svg{background:#1f8f50;color:#fff}
+.suivi-b{display:flex;flex-wrap:wrap;gap:.5rem}
+.suivi-b .btn{min-height:44px;padding:.55rem 1rem}
+.suivi-b .btn-o{color:var(--ink)}
+.suivi-l .fin{color:var(--ink)}
+.devis-ok{width:min(900px,100%);display:grid;gap:.8rem;margin:.5rem 0 0;padding:1.1rem 1.2rem 1.2rem;border:2px solid #1f8f50;border-radius:14px;background:var(--card)}
+.devis-ok h4{margin:0;font-family:var(--display);font-size:1.15rem;color:var(--ink)}
+.devis-ok>div{display:grid;gap:.8rem}
+.devis-ok .note{margin:0}
+.devis-ok .f label{white-space:normal}
+.devis-ok input:not([type]),.devis-ok input[inputmode]{max-width:340px}
+#devis-ok-chiffres{font:700 1.5rem/1 var(--display);letter-spacing:.3em;max-width:220px}
+.coche{display:flex;gap:.7rem;align-items:flex-start;font-weight:600;cursor:pointer}
+.coche input{flex:none;width:22px;height:22px;margin-top:.1rem;accent-color:#1f8f50}
+.coche.douce{font-weight:400;color:var(--muted)}
+.devis-ok .retr-info{padding:.75rem .95rem;border-radius:10px;background:var(--soft);font-size:.92rem}
+.devis-ok .lien,.retr-d .lien{padding:0;border:0;background:none;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}
+.devis-ok .fait{display:grid;gap:.6rem;padding:.9rem 1rem;border-radius:10px;background:rgb(31 143 80/.1);color:var(--ink)}
+.devis-ok .fait .suivi-b{margin-top:.25rem}
+.retr-d{width:min(520px,calc(100vw - 24px));margin:auto;padding:0;border:0;border-radius:18px;background:var(--bg);color:var(--ink)}
+.retr-d::backdrop{background:rgb(3 7 18/.7)}
+.retr-d>div{display:grid;gap:.9rem;padding:1.3rem 1.3rem 1.4rem}
+.retr-d h3{font-size:1.2rem}
+.retr-d p{margin:0}
+.retr-d .suivi-b{justify-content:flex-end}
 
 /* Barre d'appel sur téléphone */
 .bar{display:none}
@@ -811,6 +842,25 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   </div>
   <div class="devis-c" id="devis-c">
     <div class="devis-p" id="devis-p"></div>
+    <form class="devis-ok" id="devis-ok" hidden novalidate>
+      <h4>Accepter ce devis</h4>
+      <div id="devis-ok-1">
+        <label class="coche"><input type="checkbox" id="devis-ok-accord"><span>J’ai lu ce devis (<span id="devis-ok-nom"></span>) et je l’accepte : bon pour accord.</span></label>
+        <div class="f"><label for="devis-ok-qui">Vos nom et prénom</label><input id="devis-ok-qui" autocomplete="name" maxlength="120"></div>
+        <p class="retr-info">Vous pourrez vous <b>rétracter pendant 14 jours</b> après votre acceptation, sans motif ni frais, avec le bouton « Me rétracter » de « Mon projet ». Les travaux ne commencent pas avant la fin de ce délai, sauf si vous le demandez ici :</p>
+        <label class="coche douce"><input type="checkbox" id="devis-ok-avant"><span>Je demande que les travaux commencent avant la fin du délai de rétractation. Si je me rétracte ensuite, je paierai les travaux déjà réalisés.</span></label>
+        <div class="suivi-b"><button class="btn btn-y" type="button" id="devis-ok-code" data-stat="devis/code">Recevoir mon code par e-mail</button></div>
+        <p class="note">Pour vérifier que c’est bien vous, un code à 6 chiffres est envoyé à <b class="devis-ok-mail"></b>.</p>
+      </div>
+      <div id="devis-ok-2" hidden>
+        <p>Un code à 6 chiffres vient d’être envoyé à <b class="devis-ok-mail"></b>. Il est valable 15 minutes (pensez à regarder les indésirables).</p>
+        <div class="f"><label for="devis-ok-chiffres">Code reçu par e-mail</label><input id="devis-ok-chiffres" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div>
+        <div class="suivi-b"><button class="btn btn-y" type="submit" id="devis-ok-valider" data-stat="devis/accepte">Valider mon acceptation</button></div>
+        <p class="note"><button type="button" class="lien" id="devis-ok-renvoi">Recevoir un nouveau code</button> · <button type="button" class="lien" id="devis-ok-retour">Revenir</button></p>
+      </div>
+      <div class="fait" id="devis-ok-3" role="status" hidden></div>
+      <p class="note" id="devis-ok-msg" role="alert"></p>
+    </form>
     <form class="devis-rq" id="devis-rq" hidden novalidate>
       <p class="devis-rq-ok" id="devis-rq-ok" role="status" hidden></p>
       <div class="f">
@@ -826,10 +876,24 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     </form>
   </div>
   <div class="devis-a">
-    <a class="btn btn-y" id="devis-dl" href="#" download hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger</a>
-    <button class="btn btn-o" type="button" id="devis-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg><span id="devis-mail-t">Recevoir par e-mail</span></button>
-    <button class="btn btn-o" type="button" id="devis-rq-aller" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Faire une remarque</button>
+    <button class="btn btn-y" type="button" id="devis-ok-aller" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="lg">Accepter ce devis</span><span class="sm">Accepter</span></button>
+    <a class="btn btn-o" id="devis-dl" href="#" download hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger</a>
+    <button class="btn btn-o" type="button" id="devis-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg><span class="lg" id="devis-mail-t">Recevoir par e-mail</span><span class="sm">Par e-mail</span></button>
+    <button class="btn btn-o" type="button" id="devis-rq-aller" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><span class="lg">Faire une remarque</span><span class="sm">Remarque</span></button>
     <p class="note" id="devis-msg" role="status"></p>
+  </div>
+</dialog>
+
+<dialog class="retr-d" id="retr-d" aria-labelledby="retr-t">
+  <div>
+    <h3 id="retr-t">Me rétracter</h3>
+    <p id="retr-txt"></p>
+    <div class="f" id="retr-motif-f"><label for="retr-motif">Motif <small>(facultatif)</small></label><textarea id="retr-motif" maxlength="1000"></textarea></div>
+    <p class="note" id="retr-msg" role="status"></p>
+    <div class="suivi-b" id="retr-b">
+      <button class="btn btn-o" type="button" data-fermer-retr>Annuler</button>
+      <button class="btn btn-y" type="button" id="retr-ok" data-stat="devis/retractation">Confirmer ma rétractation</button>
+    </div>
   </div>
 </dialog>
 
@@ -1224,6 +1288,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   const dateHeure = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) +
     " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h"); };
   const ICONE_DEVIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
+  const ICONE_SIGNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M9.5 14.5l2.2 2.2 4-4.4"/></svg>';
+  // la rétractation : jusqu'au dernier jour inclus, heure de Paris (le programme Google le vérifie aussi)
+  const aujourdhui = () => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
+  const jourLong = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
+  const acceptee = s => s.acceptation && !s.acceptation.retracte ? s.acceptation : null;
+  const peutRetracter = s => { const a = acceptee(s); return !!a && aujourdhui() <= a.fin; };
+  const bouton = (s, id, genre, texte, classe) => `<button class="btn ${classe}" type="button" data-devis="${s.reference}" data-id="${echapper(id)}" data-genre="${genre}">${texte}</button>`;
   let suivis = [];
   function afficherSuivi() {
     const zone = $("suivi");
@@ -1232,13 +1303,23 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       const qui = `Demande ${s.reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
       if (!s.devis.length) return `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : dès que votre devis sera prêt, vous le recevrez par e-mail, et il apparaîtra ici.</span></div></div>`;
       const rq = s.remarque ? `<span class="rq">Vos remarques du ${dateHeure(s.remarque)} sont bien reçues : nous vous répondons par e-mail.</span>` : "";
-      return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span>${rq}</div>` +
+      const a = acceptee(s);
+      if (a) {                                          // devis accepté : devis signé, certificat, rétractation pendant 14 jours
+        const nouveau = s.devis[0].id !== a.devisId;
+        return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>` +
+          (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span>Délai de rétractation terminé le ${jourLong(a.fin)}.</span>`) + rq + "</div>" +
+          '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Certificat", "btn-o") +
+          (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
+          (nouveau ? `<div class="autres"><span>Un nouveau devis est arrivé :</span><button type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}">${echapper(s.devis[0].nom)}</button></div>` : "") + "</div>";
+      }
+      const retr = s.acceptation && s.acceptation.retracte ? `<span class="rq">Rétractation enregistrée le ${dateHeure(s.acceptation.retracte)} : votre acceptation du devis est annulée.</span>` : "";
+      return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span>${retr}${rq}</div>` +
         `<button class="btn btn-y" type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}" data-stat="devis/voir">Voir mon devis</button>` +
         (s.devis.length > 1 ? `<div class="autres"><span>Versions précédentes :</span>` + s.devis.slice(1).map(d =>
           `<button type="button" data-devis="${s.reference}" data-id="${echapper(d.id)}">${echapper(d.nom)}</button>`).join("") + "</div>" : "") + "</div>";
     }).join("");
     zone.hidden = !suivis.length;
-    const devisPret = suivis.some(s => s.devis.length);  // un point jaune sur « Mon projet » : le devis est prêt
+    const devisPret = suivis.some(s => s.devis.length && !(acceptee(s) && acceptee(s).devisId === s.devis[0].id));  // point jaune : un devis attend une réponse
     document.querySelectorAll('.bar a[href="#contact"], .nav a[href="#contact"]').forEach(a => {
       a.classList.toggle("pret", devisPret);
       if (devisPret) a.title = "Votre devis est prêt"; else a.removeAttribute("title");
@@ -1303,15 +1384,23 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       await page.render({ canvas, viewport: vue }).promise;
     }
   }
-  async function ouvrirDevis(reference, id) {
+  async function ouvrirDevis(reference, id, genre = "devis") {
     const s = suivis.find(x => x.reference === reference);
     if (!s) return;
     const j = ++jeton;
     enCours = { reference, id, email: s.email };
+    const titres = { devis: "Votre devis", signe: "Votre devis signé", certificat: "Certificat d’acceptation", retractation: "Accusé de rétractation" };
+    $("devis-t").textContent = titres[genre] || titres.devis;
     $("devis-m").textContent = `Demande ${reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
+    // accepter : seulement la dernière version, si elle n'est pas déjà acceptée
+    const dernier = s.devis[0], a = acceptee(s);
+    const aAccepter = genre === "devis" && dernier && dernier.id === id && !(a && a.devisId === id);
+    $("devis-ok").hidden = $("devis-ok-aller").hidden = true;
+    if (aAccepter) preparerAcceptation(s, dernier);
     $("devis-p").innerHTML = '<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement du devis…</p>';
     $("devis-c").scrollTop = 0;
     $("devis-dl").hidden = $("devis-rq").hidden = $("devis-rq-aller").hidden = true;
+    const avecRemarques = genre === "devis" || genre === "signe";
     $("devis-rq-t").value = brouillons[reference] || "";
     $("devis-rq-msg").textContent = "";
     $("devis-rq-ok").hidden = !s.remarque;
@@ -1321,7 +1410,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     $("devis-mail-t").insertAdjacentHTML("beforeend", `<span class="devis-mail-a"> (${echapper(s.email)})</span>`);
     $("devis-mail").disabled = false;
     $("devis-msg").textContent = "";
-    pageDevis.showModal();
+    if (!pageDevis.open) pageDevis.showModal();
     try {
       const r = await appeler({ action: "devis-fichier", reference, email: s.email, id });
       if (j !== jeton) return;
@@ -1333,7 +1422,9 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       if (r.type === "application/pdf") await montrerPdf(octets, j);
       else if (/^image\//.test(r.type)) $("devis-p").innerHTML = `<img src="${lienDevis}" alt="Devis, demande ${reference}">`;
       else $("devis-p").innerHTML = '<p class="devis-att">Ce document ne s’affiche pas ici : téléchargez-le, ou recevez-le par e-mail.</p>';
-      if (j === jeton) $("devis-rq").hidden = $("devis-rq-aller").hidden = false;   // sous le devis : la zone de remarques
+      if (j !== jeton) return;
+      $("devis-rq").hidden = $("devis-rq-aller").hidden = !avecRemarques;          // sous le devis : la zone de remarques
+      $("devis-ok").hidden = $("devis-ok-aller").hidden = !aAccepter;              // et, pour la dernière version, l'acceptation
     } catch (err) {
       if (j !== jeton) return;
       $("devis-p").innerHTML = `<p class="devis-att">${echapper(err && err.message && !/fetch|network|JSON/i.test(err.message) ? err.message : "Le devis n’a pas pu être chargé.")} Vérifiez votre connexion et réessayez, ou appelez-nous.</p>`;
@@ -1341,7 +1432,9 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   }
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-devis]");
-    if (b) ouvrirDevis(b.dataset.devis, b.dataset.id);
+    if (b) ouvrirDevis(b.dataset.devis, b.dataset.id, b.dataset.genre);
+    const r = e.target.closest("[data-retracter]");
+    if (r) ouvrirRetractation(r.dataset.retracter);
   });
   if (pageDevis) {
     pageDevis.addEventListener("click", e => { if (e.target === pageDevis || e.target.closest("[data-fermer]")) pageDevis.close(); });
@@ -1388,6 +1481,132 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       } finally { b.disabled = false; }
     });
   }
+
+  /* ---------- Accepter le devis : case « bon pour accord », nom, code à 6 chiffres reçu par e-mail ----------
+     Le programme Google vérifie le code, garde une copie figée du devis et son empreinte, établit un certificat
+     d'acceptation et l'envoie par e-mail au client et à l'entreprise. */
+  let codeDemande = null;                              // { reference, id, quand } : le code envoyé, pour reprendre après un détour par la messagerie
+  const etape = n => [1, 2, 3].forEach(k => { $("devis-ok-" + k).hidden = k !== n; });
+  function preparerAcceptation(s, dernier) {
+    $("devis-ok").querySelector("h4").textContent = "Accepter ce devis";
+    $("devis-ok-nom").textContent = dernier.nom;
+    document.querySelectorAll(".devis-ok-mail").forEach(b => { b.textContent = s.email; });
+    $("devis-ok-msg").textContent = "";
+    const encours = codeDemande && codeDemande.reference === s.reference && codeDemande.id === dernier.id && Date.now() - codeDemande.quand < 15 * 60000;
+    etape(encours ? 2 : 1);
+    if (!encours) { $("devis-ok-accord").checked = false; $("devis-ok-chiffres").value = ""; }
+  }
+  if (pageDevis && $("devis-ok")) {
+    const ok = $("devis-ok"), msg = $("devis-ok-msg");
+    const ceDevis = () => { const s = suivis.find(x => x.reference === enCours.reference); return { s, d: s && s.devis.find(x => x.id === enCours.id) }; };
+    const appelAcceptation = (action, plus) => { const { s, d } = ceDevis(); return appeler(Object.assign({ action, reference: s.reference, email: s.email, id: d.id, maj: d.maj }, plus)); };
+    $("devis-ok-aller").addEventListener("click", () => {
+      ok.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      (!$("devis-ok-1").hidden ? $("devis-ok-accord") : $("devis-ok-chiffres")).focus({ preventScroll: true });
+    });
+    async function demanderCode() {
+      if (!$("devis-ok-accord").checked) { msg.textContent = "Cochez « J’ai lu ce devis et je l’accepte » pour continuer."; $("devis-ok-accord").focus(); return; }
+      if ($("devis-ok-qui").value.trim().length < 2) { msg.textContent = "Indiquez vos nom et prénom."; $("devis-ok-qui").focus(); return; }
+      const b = $("devis-ok-code"), ici = enCours;
+      b.disabled = $("devis-ok-renvoi").disabled = true;
+      msg.textContent = "Envoi du code…";
+      try {
+        const r = await appelAcceptation("acceptation-code");
+        if (enCours !== ici) return;
+        if (r.ok && r.acceptation) return accepte(r.acceptation);
+        if (!r.ok) { msg.textContent = r.erreur || "L’envoi du code n’a pas abouti : réessayez."; return; }
+        codeDemande = { reference: ici.reference, id: ici.id, quand: Date.now() };
+        msg.textContent = "";
+        $("devis-ok-chiffres").value = "";
+        etape(2);
+        $("devis-ok-chiffres").focus();
+      } catch (err) {
+        msg.textContent = "L’envoi du code n’a pas abouti : vérifiez votre connexion et réessayez.";
+      } finally { b.disabled = $("devis-ok-renvoi").disabled = false; }
+    }
+    $("devis-ok-code").addEventListener("click", demanderCode);
+    $("devis-ok-renvoi").addEventListener("click", () => { etape(1); demanderCode(); });
+    $("devis-ok-retour").addEventListener("click", () => { codeDemande = null; msg.textContent = ""; etape(1); });
+    ok.addEventListener("submit", async e => {
+      e.preventDefault();
+      const code = $("devis-ok-chiffres").value.replace(/\D/g, "");
+      if (code.length !== 6) { msg.textContent = "Le code a 6 chiffres : vous le trouvez dans l’e-mail reçu."; $("devis-ok-chiffres").focus(); return; }
+      const b = $("devis-ok-valider"), ici = enCours;
+      b.disabled = true;
+      msg.textContent = "Enregistrement de votre acceptation…";
+      try {
+        const r = await appelAcceptation("acceptation", { code, nom: $("devis-ok-qui").value.trim(), accord: $("devis-ok-accord").checked,
+                                                         anticipe: $("devis-ok-avant").checked, navigateur: navigator.userAgent });
+        if (enCours !== ici) return;
+        if (!r.ok) {
+          msg.textContent = r.erreur || "L’acceptation n’a pas abouti : réessayez.";
+          if (r.nouveauCode) { codeDemande = null; etape(1); }
+          return;
+        }
+        accepte(r.acceptation);
+      } catch (err) {
+        msg.textContent = "L’acceptation n’a pas abouti : vérifiez votre connexion et réessayez (le même code reste valable 15 minutes).";
+      } finally { b.disabled = false; }
+    });
+    function accepte(a) {
+      const { s } = ceDevis();
+      codeDemande = null;
+      s.acceptation = a;
+      afficherSuivi();
+      msg.textContent = "";
+      $("devis-ok-aller").hidden = true;
+      ok.querySelector("h4").textContent = "Devis accepté";
+      $("devis-ok-3").innerHTML = `<p><b>Devis accepté le ${dateHeure(a.date)}. Merci !</b></p>` +
+        "<p>Le devis accepté et votre certificat d’acceptation vous sont envoyés par e-mail ; ils restent aussi dans « Mon projet ».</p>" +
+        `<p>Vous pouvez vous rétracter jusqu’au <b>${jourLong(a.fin)}</b> inclus, avec le bouton « Me rétracter » de « Mon projet ».</p>` +
+        '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Voir le certificat", "btn-o") + "</div>";
+      etape(3);
+      ok.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  /* ---------- Me rétracter : pendant 14 jours après l'acceptation ; accusé de réception par e-mail ---------- */
+  const fenetreRetr = $("retr-d");
+  let retrEnCours = null;
+  function ouvrirRetractation(reference) {
+    const s = suivis.find(x => x.reference === reference), a = s && acceptee(s);
+    if (!a || !fenetreRetr) return;
+    retrEnCours = s;
+    $("retr-txt").innerHTML = `Vous annulez votre acceptation du devis « ${echapper(a.devisNom)} » du ${dateHeure(a.date)}. C’est votre droit, sans motif ni frais, jusqu’au <b>${jourLong(a.fin)}</b> inclus.` +
+      (a.anticipe ? " Vous aviez demandé que les travaux commencent avant la fin de ce délai : les travaux déjà réalisés restent à payer." : "");
+    $("retr-motif").value = "";
+    $("retr-msg").textContent = "";
+    $("retr-motif-f").hidden = $("retr-ok").hidden = false;
+    document.querySelector("#retr-b [data-fermer-retr]").textContent = "Annuler";
+    fenetreRetr.showModal();
+  }
+  if (fenetreRetr) {
+    fenetreRetr.addEventListener("click", e => { if (e.target === fenetreRetr || e.target.closest("[data-fermer-retr]")) fenetreRetr.close(); });
+    $("retr-ok").addEventListener("click", async () => {
+      const s = retrEnCours, b = $("retr-ok"), m = $("retr-msg");
+      b.disabled = true;
+      m.textContent = "Enregistrement de votre rétractation…";
+      try {
+        const r = await appeler({ action: "retractation", reference: s.reference, email: s.email, motif: $("retr-motif").value.trim() });
+        if (!r.ok) { m.textContent = r.erreur || "La rétractation n’a pas abouti : réessayez, ou écrivez-nous."; return; }
+        s.acceptation = r.acceptation;
+        afficherSuivi();
+        m.textContent = `Votre rétractation est enregistrée (${dateHeure(r.acceptation.retracte)}). Un accusé de réception vous est envoyé par e-mail.`;
+        $("retr-motif-f").hidden = b.hidden = true;
+        document.querySelector("#retr-b [data-fermer-retr]").textContent = "Fermer";
+      } catch (err) {
+        m.textContent = "La rétractation n’a pas abouti : vérifiez votre connexion et réessayez. Vous pouvez aussi nous l’écrire par e-mail.";
+      } finally { b.disabled = false; }
+    });
+  }
+  // « Mon projet » à jour quand on revient sur le site ou dans l'application (devis arrivé, fin du délai de rétractation)
+  let derniereVerif = Date.now();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !SITE.envoi) return;
+    afficherSuivi();
+    const deja = mesDemandes();
+    if (deja.length && Date.now() - derniereVerif > 5 * 60000) { derniereVerif = Date.now(); verifier(deja).then(suivre).catch(() => {}); }
+  });
 
   /* ---------- Nos réalisations : visionneuse plein écran, avec comparaison avant / après ---------- */
   const REALS = JSON.parse(document.getElementById("reals-data")?.textContent || "[]");

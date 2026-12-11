@@ -205,6 +205,44 @@ Si les remarques changent le devis : déposez la nouvelle version dans le même 
 s’affiche en premier dans « Mon projet » (les autres dans « Versions précédentes ») et le statut revient à « Devis
 envoyé ». 5 envois de remarques par heure au plus pour une demande, 3 000 caractères chacun.
 
+### Acceptation du devis en ligne, et rétractation
+
+Sous la **dernière version** du devis, le client trouve « Accepter ce devis » (aussi un bouton en bas de la page) :
+
+1. il coche « J’ai lu ce devis et je l’accepte : bon pour accord », écrit ses nom et prénom, et peut demander que les
+   travaux commencent avant la fin du délai de rétractation ;
+2. il reçoit un **code à 6 chiffres** à l’adresse e-mail de sa demande (valable 15 minutes, 5 essais, 5 codes par
+   heure au plus) et le saisit : c’est la preuve que c’est bien lui.
+
+Le programme Google, alors :
+
+- range dans le dossier de la demande une **copie figée** du devis accepté (« Accepté - Devis… ») et un
+  **« Certificat d’acceptation »** en PDF : document accepté et son **empreinte SHA-256** (la moindre modification du
+  document donnerait une autre empreinte), nom saisi, adresse e-mail vérifiée par le code, date et heure, choix sur le
+  début des travaux, fin du délai de rétractation, navigateur du client ;
+- envoie les deux **par e-mail au client** (avec l’information sur la rétractation et le formulaire de rétractation)
+  **et à Ni Isoplaq** ;
+- passe le statut à « Devis accepté » et remplit la colonne « Acceptation » (date, fin du délai, lien du certificat).
+
+Dans « Mon projet », le client voit « Devis accepté le … », son **devis signé**, son **certificat** et le bouton
+**« Me rétracter »**, affiché jusqu’au dernier jour du délai inclus, puis retiré. Le délai : 14 jours, le jour de
+l’acceptation ne compte pas, prolongé au premier jour ouvrable s’il finit un samedi, un dimanche ou un jour férié
+(article L221-19 du Code de la consommation) ; le programme Google le vérifie aussi. Une rétractation range un
+« Rétractation - … » en PDF (accusé de réception) dans le dossier, l’envoie au client et à Ni Isoplaq, et passe le
+statut à « Rétractation ». Elle ne demande pas de code : se rétracter doit rester simple, et l’e-mail d’accusé de
+réception prévient le client tout de suite.
+
+À faire et à vérifier :
+
+- mettre l’adresse postale de l’entreprise dans `ADRESSE`, en haut du programme Google (elle figure sur le
+  formulaire de rétractation) ;
+- le devis lui-même doit porter les mentions obligatoires (SIRET, assurance décennale : assureur et zone couverte,
+  détail et prix HT/TTC, TVA, durée de validité, conditions de paiement, médiateur de la consommation) et l’information
+  sur le droit de rétractation ;
+- c’est une **signature électronique simple** (articles 1366 et 1367 du Code civil) : en cas de litige, la copie
+  figée, le certificat et les e-mails servent de preuve. Faire relire le texte d’acceptation et les conditions par un
+  professionnel du droit (CAPEB, FFB, avocat).
+
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
 

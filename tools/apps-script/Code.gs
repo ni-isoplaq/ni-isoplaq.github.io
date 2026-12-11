@@ -31,6 +31,14 @@
  * (répondre répond au client), elles s'ajoutent à la colonne « Remarques » du tableau et le statut passe à
  * « Remarques du client ». Un nouveau devis déposé ensuite est envoyé au client comme « nouvelle version », et le
  * statut revient à « Devis envoyé ».
+ *
+ * Acceptation : le client accepte la dernière version de son devis sur le site (case « bon pour accord », son nom, et un
+ * code à 6 chiffres reçu à l'adresse e-mail de la demande). Le programme garde une copie figée du devis (« Accepté -
+ * Devis… »), son empreinte SHA-256 et un « Certificat d'acceptation » en PDF dans le dossier de la demande, les envoie
+ * par e-mail au client et à l'entreprise ; le statut passe à « Devis accepté » et la colonne « Acceptation » reçoit le
+ * lien du certificat. Rétractation : 14 jours (le jour de l'acceptation ne compte pas, prolongé au premier jour ouvrable
+ * s'il finit un samedi, un dimanche ou un jour férié), avec le bouton « Me rétracter » du site : accusé de réception
+ * en PDF et par e-mail, statut « Rétractation ».
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
@@ -46,7 +54,8 @@ const ACCUSE_RECEPTION = true;                     // false : ne pas écrire au 
 const PREFIXE = "NI";
 const SIGNES = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";    // ni 0, O, 1, I, L : une référence se dicte sans erreur
 const FORME_REFERENCE = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
-const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté", "Travaux en cours", "Terminé", "Sans suite"];
+const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté", "Rétractation", "Travaux en cours", "Terminé", "Sans suite"];
+const ADRESSE = "";                                // adresse postale de l'entreprise : elle figure sur le formulaire de rétractation
 const MAX_REMARQUE = 3000;                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
@@ -79,6 +88,7 @@ function installer() {
   }
   colonne_(feuille, "Devis", 300);                 // les colonnes « Devis » et « Remarques », ajoutées aussi
   colonne_(feuille, "Remarques", 420);             // à un tableau déjà commencé
+  colonne_(feuille, "Acceptation", 360);
   // Statut de chaque demande : une liste à choisir, pour suivre le projet
   feuille.getRange("C2:C").setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUTS, true).build());
   // Toutes les 10 minutes : prévenir les clients dont le devis vient d'être déposé
@@ -330,14 +340,26 @@ function actionDevis_(d) {
       // des remarques envoyées après le dernier devis : le site montre qu'elles sont bien reçues
       const remarque = PropertiesService.getScriptProperties().getProperty("remarque:" + reference);
       return { reference: reference, date: dem.date, devis: devis,
-               remarque: remarque && devis.length && remarque > devis[0].maj ? remarque : "" };
+               remarque: remarque && devis.length && remarque > devis[0].maj ? remarque : "",
+               acceptation: acceptationPublique_(lireAcceptation_(reference)) };
     }) };
   }
   const reference = texte_(d.reference, 20).toUpperCase();
   const dem = demande_(reference, texte_(d.email, 160));
   if (!dem) return { ok: false, erreur: "Référence ou adresse e-mail inconnue." };
   const dossier = dossierDemande_(reference, dem.dossier);
-  const fichier = dossier && devisDe_(dossier).filter(f => f.getId() === String(d.id || ""))[0];
+  if (!dossier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
+  if (d.action === "retractation") return retractation_(reference, dem, dossier, d);
+  const tous = devisDe_(dossier);
+  if (d.action === "acceptation-code" || d.action === "acceptation") return acceptation_(reference, dem, dossier, tous, d);
+  // un devis du dossier, ou un document de l'acceptation (devis signé, certificat, accusé de rétractation)
+  const id = String(d.id || ""), a = lireAcceptation_(reference);
+  let fichier = tous.filter(f => f.getId() === id)[0], genre = "devis";
+  if (!fichier && a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) {
+    fichier = trouver_(() => DriveApp.getFileById(id));
+    if (fichier && fichier.isTrashed()) fichier = null;
+    genre = id === a.copieId ? "signe" : id === a.certificatId ? "certificat" : "retractation";
+  }
   if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
   if (d.action === "devis-remarque") return remarque_(reference, dem, fichier, dossier, texte_(d.texte, MAX_REMARQUE));
   const doc = documentDevis_(fichier, reference);
@@ -350,8 +372,10 @@ function actionDevis_(d) {
       to: dem.email,
       replyTo: DESTINATAIRE,
       name: NOM,
-      subject: NOM + " · votre devis, demande " + reference,
-      body: ["Bonjour " + dem.nom + ",", "", "Voici votre devis, pour votre demande " + reference + ".",
+      subject: NOM + " · " + { devis: "votre devis", signe: "votre devis accepté", certificat: "certificat d'acceptation de votre devis",
+                               retractation: "accusé de réception de votre rétractation" }[genre] + ", demande " + reference,
+      body: ["Bonjour " + dem.nom + ",", "", { devis: "Voici votre devis", signe: "Voici votre devis accepté", certificat: "Voici le certificat d'acceptation de votre devis",
+                                              retractation: "Voici l'accusé de réception de votre rétractation" }[genre] + ", pour votre demande " + reference + ".",
              "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous en rappelant votre référence.",
              "", "À bientôt,", NOM].join("\n"),
       attachments: [doc]
@@ -412,6 +436,241 @@ function remarque_(reference, dem, fichier, dossier, texte) {
   return { ok: true, date: maintenant.toISOString() };
 }
 
+/* ---------- Acceptation du devis : case « bon pour accord », nom, code reçu par e-mail ; copie figée et certificat ---------- */
+function acceptation_(reference, dem, dossier, tous, d) {
+  const dernier = tous[0], reglages = PropertiesService.getScriptProperties();
+  if (!dernier || dernier.getId() !== String(d.id || "")) return { ok: false, erreur: "Ce devis a été remplacé par une nouvelle version : rechargez la page pour la voir avant de l'accepter." };
+  if (String(d.maj || "") !== dernier.getLastUpdated().toISOString()) return { ok: false, erreur: "Ce devis vient d'être modifié : rechargez la page pour voir sa dernière version avant de l'accepter." };
+  const deja = lireAcceptation_(reference);
+  if (deja && !deja.retracte && deja.devisId === dernier.getId()) return { ok: true, acceptation: acceptationPublique_(deja) };
+  const cache = CacheService.getScriptCache(), cle = "code:" + reference;
+
+  if (d.action === "acceptation-code") {             // 1. le code à 6 chiffres, envoyé à l'adresse e-mail de la demande
+    if (dejaTrop_("codes:" + reference, 5) || dejaTrop_("codes", 100)) return { ok: false, erreur: "Trop de codes demandés : réessayez dans une heure, ou appelez-nous au " + TELEPHONE + "." };
+    const code = String(parseInt(Utilities.getUuid().replace(/-/g, "").slice(0, 12), 16) % 1000000).padStart(6, "0");
+    cache.put(cle, JSON.stringify({ code: code, id: dernier.getId(), essais: 0, envoye: new Date().toISOString(), expire: Date.now() + 15 * 60000 }), 15 * 60);
+    MailApp.sendEmail({
+      to: dem.email,
+      replyTo: DESTINATAIRE,
+      name: NOM,
+      subject: NOM + " · votre code pour accepter le devis (demande " + reference + ")",
+      body: ["Bonjour " + dem.nom + ",", "",
+             "Votre code pour accepter le devis « " + dernier.getName() + " » : " + code.slice(0, 3) + " " + code.slice(3),
+             "Il est valable 15 minutes.", "",
+             "Si vous n'avez pas demandé ce code, ignorez cet e-mail : rien n'est accepté sans lui.", "",
+             NOM + " · " + TELEPHONE].join("\n")
+    });
+    return { ok: true, email: dem.email };
+  }
+
+  // 2. l'acceptation : le bon code, la case cochée, le nom
+  const attendu = JSON.parse(cache.get(cle) || "null");
+  if (!attendu || attendu.expire < Date.now() || attendu.id !== dernier.getId()) return { ok: false, nouveauCode: true, erreur: "Ce code n'est plus valable : demandez-en un nouveau." };
+  if (String(d.code || "").replace(/\D/g, "") !== attendu.code) {
+    attendu.essais++;
+    if (attendu.essais >= 5) { cache.remove(cle); return { ok: false, nouveauCode: true, erreur: "Code incorrect 5 fois : demandez un nouveau code." }; }
+    cache.put(cle, JSON.stringify(attendu), Math.max(1, Math.round((attendu.expire - Date.now()) / 1000)));
+    return { ok: false, erreur: "Code incorrect : vérifiez-le dans l'e-mail reçu (encore " + (5 - attendu.essais) + " essai" + (attendu.essais < 4 ? "s" : "") + ")." };
+  }
+  const nom = texte_(d.nom, 120).replace(/\s+/g, " ");
+  if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Cochez « J'accepte ce devis » et indiquez vos nom et prénom." };
+  cache.remove(cle);
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    const encore = lireAcceptation_(reference);       // deux clics en même temps : une seule acceptation
+    if (encore && !encore.retracte && encore.devisId === dernier.getId()) return { ok: true, acceptation: acceptationPublique_(encore) };
+    const maintenant = new Date();
+    const doc = documentDevis_(dernier, reference), octets = doc.getBytes();
+    const extension = (/\.[A-Za-z0-9]{2,5}$/.exec(doc.getName()) || [".pdf"])[0];
+    const a = {
+      id: Utilities.getUuid(), date: maintenant.toISOString(), devisId: dernier.getId(), devisNom: dernier.getName(),
+      empreinte: hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, octets)), taille: octets.length,
+      nom: nom, email: dem.email, codeEnvoye: attendu.envoye, anticipe: d.anticipe === true,
+      fin: finRetractation_(maintenant), navigateur: texte_(d.navigateur, 300)
+    };
+    // la copie figée : le document exact accepté (son nom ne commence pas par « Devis » : ce n'est pas un nouveau devis)
+    const copie = dossier.createFile(Utilities.newBlob(octets, doc.getContentType(), "Accepté - " + dernier.getName().replace(/\.[A-Za-z0-9]{2,5}$/, "") + extension));
+    copie.setDescription("Devis accepté le " + quand_(maintenant) + " par " + nom + " (" + dem.email + "). Empreinte SHA-256 : " + a.empreinte);
+    a.copieId = copie.getId();
+    const certificat = dossier.createFile(pdf_("Certificat d'acceptation - " + reference + ".pdf", certificatHtml_(reference, a)));
+    a.certificatId = certificat.getId();
+    reglages.setProperty("acceptation:" + reference, JSON.stringify(a));
+    const pieces = [copie.getBlob(), certificat.getBlob()];
+    envoyer_({
+      to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
+      subject: NOM + " · devis accepté (demande " + reference + ")",
+      body: ["Bonjour " + dem.nom + ",", "",
+             "Nous avons bien reçu votre acceptation du devis « " + a.devisNom + " », le " + quand_(maintenant) + " (demande " + reference + ").",
+             "Vous trouverez en pièces jointes le devis accepté et le certificat d'acceptation. Ils restent aussi sur notre site, rubrique « Mon projet » :",
+             SITE + "?ref=" + reference + "#contact", "",
+             "Droit de rétractation : vous pouvez vous rétracter, sans motif ni frais, jusqu'au " + jourLong_(a.fin) + " inclus :",
+             "avec le bouton « Me rétracter » de « Mon projet », ou en nous envoyant une déclaration claire par e-mail (" + DESTINATAIRE + "), par exemple avec le formulaire ci-dessous.",
+             a.anticipe ? "Vous avez demandé que les travaux commencent avant la fin de ce délai : si vous vous rétractez ensuite, les travaux déjà réalisés resteront à payer."
+                        : "Les travaux ne commenceront pas avant la fin de ce délai.",
+             "", formulaireRetractation_(reference, a), "", "À bientôt,", NOM].join("\n")
+    });
+    envoyer_({
+      to: DESTINATAIRE, replyTo: dem.email, name: NOM + " · site", attachments: pieces,
+      subject: reference + " · Devis accepté par " + dem.nom,
+      body: [dem.nom + " a accepté le devis « " + a.devisNom + " », le " + quand_(maintenant) + " (demande " + reference + ").",
+             "Nom indiqué : " + nom + " · adresse e-mail vérifiée par code : " + dem.email, "",
+             "Rétractation possible jusqu'au " + jourLong_(a.fin) + " inclus.",
+             a.anticipe ? "Le client DEMANDE que les travaux commencent avant la fin du délai de rétractation."
+                        : "Le client n'a pas demandé de début anticipé : pas de travaux avant la fin du délai de rétractation.",
+             "", "Le devis accepté (copie figée) et le certificat sont joints, et rangés dans le dossier de la demande :", dossier.getUrl()].join("\n")
+    });
+    majTableau_(reference, "Devis accepté", s => STATUTS.indexOf(s) < STATUTS.indexOf("Devis accepté") || s === "Rétractation",
+                "Accepté le " + quand_(maintenant) + " · rétractation jusqu'au " + Utilities.formatDate(new Date(a.fin + "T12:00:00Z"), "UTC", "dd/MM/yyyy"), certificat.getUrl());
+    console.log("Devis " + a.devisNom + " accepté (" + reference + ")");
+    return { ok: true, acceptation: acceptationPublique_(a) };
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+/* ---------- Rétractation : bouton « Me rétracter » du site, pendant 14 jours ---------- */
+function retractation_(reference, dem, dossier, d) {
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    const a = lireAcceptation_(reference);
+    if (!a) return { ok: false, erreur: "Aucun devis accepté pour cette demande." };
+    if (a.retracte) return { ok: true, acceptation: acceptationPublique_(a) };
+    const maintenant = new Date();
+    if (Utilities.formatDate(maintenant, "Europe/Paris", "yyyy-MM-dd") > a.fin) return { ok: false, erreur: "Le délai de rétractation s'est terminé le " + jourLong_(a.fin) + "." };
+    a.retracte = maintenant.toISOString();
+    a.motif = texte_(d.motif, 1000);
+    const recu = dossier.createFile(pdf_("Rétractation - " + reference + ".pdf", retractationHtml_(reference, a)));
+    a.retractationId = recu.getId();
+    PropertiesService.getScriptProperties().setProperty("acceptation:" + reference, JSON.stringify(a));
+    envoyer_({
+      to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: [recu.getBlob()],
+      subject: NOM + " · accusé de réception de votre rétractation (demande " + reference + ")",
+      body: ["Bonjour " + dem.nom + ",", "",
+             "Nous avons bien reçu, le " + quand_(maintenant) + ", votre rétractation : votre acceptation du devis « " + a.devisNom + " » du " + quand_(new Date(a.date)) + " est annulée.",
+             "Si vous nous avez versé un paiement, il vous sera remboursé au plus tard 14 jours après cette date.",
+             a.anticipe ? "Vous aviez demandé que les travaux commencent avant la fin du délai : les travaux déjà réalisés restent à payer, en proportion du devis." : null,
+             "L'accusé de réception est joint à cet e-mail.", "",
+             "Si vous n'êtes pas à l'origine de cette rétractation, appelez-nous vite au " + TELEPHONE + ".", "",
+             "À bientôt,", NOM].filter(l => l !== null).join("\n")
+    });
+    envoyer_({
+      to: DESTINATAIRE, replyTo: dem.email, name: NOM + " · site", attachments: [recu.getBlob()],
+      subject: reference + " · Rétractation de " + dem.nom,
+      body: [dem.nom + " s'est rétracté le " + quand_(maintenant) + " : son acceptation du devis « " + a.devisNom + " » (" + quand_(new Date(a.date)) + ") est annulée.",
+             a.motif ? "Motif indiqué : " + a.motif : "Aucun motif indiqué (il n'est pas obligatoire).",
+             "Un paiement déjà reçu est à rembourser au plus tard 14 jours après la rétractation.", "",
+             "Dossier de la demande : " + dossier.getUrl()].join("\n")
+    });
+    majTableau_(reference, "Rétractation", () => true,
+                "Rétracté le " + quand_(maintenant) + " (accepté le " + Utilities.formatDate(new Date(a.date), "Europe/Paris", "dd/MM/yyyy") + ")", recu.getUrl());
+    console.log("Rétractation " + reference);
+    return { ok: true, acceptation: acceptationPublique_(a) };
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+function lireAcceptation_(reference) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("acceptation:" + reference) || "null"); } catch (e) { return null; }
+}
+function acceptationPublique_(a) {                  // ce que le site montre au client
+  return a ? { date: a.date, devisId: a.devisId, devisNom: a.devisNom, copieId: a.copieId, certificatId: a.certificatId, fin: a.fin,
+               anticipe: !!a.anticipe, retracte: a.retracte || "", retractationId: a.retractationId || "" } : null;
+}
+function majTableau_(reference, statut, changer, texte, lien) {   // statut et colonne « Acceptation » de la demande
+  try {
+    const feuille = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("FEUILLE")).getSheets()[0];
+    const n = feuille.getLastRow() - 1;
+    const k = n > 0 ? feuille.getRange(2, 1, n, 1).getValues().findIndex(l => String(l[0]).toUpperCase() === reference) : -1;
+    if (k < 0) return;
+    const cs = COLONNES.indexOf("Statut") + 1;
+    if (changer(String(feuille.getRange(k + 2, cs).getValue()))) feuille.getRange(k + 2, cs).setValue(statut);
+    feuille.getRange(k + 2, colonne_(feuille, "Acceptation", 360))
+      .setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texte).setLinkUrl(lien).build());
+  } catch (err) {
+    console.error("Tableau " + reference + " : " + err);
+  }
+}
+function envoyer_(message) {                         // un e-mail qui ne part pas n'annule pas l'acceptation : elle est enregistrée
+  try { MailApp.sendEmail(message); } catch (err) { console.error("E-mail à " + message.to + " : " + err); }
+}
+
+// Fin du délai de rétractation (article L221-19 du Code de la consommation) : le jour de l'acceptation ne compte pas,
+// 14 jours, et le délai finissant un samedi, un dimanche ou un jour férié est prolongé au premier jour ouvrable suivant.
+function finRetractation_(date) {
+  const j = Utilities.formatDate(date, "Europe/Paris", "yyyy-MM-dd").split("-").map(Number);
+  let fin = new Date(Date.UTC(j[0], j[1] - 1, j[2] + 14));
+  while (fin.getUTCDay() === 0 || fin.getUTCDay() === 6 || ferie_(fin)) fin = new Date(fin.getTime() + 86400000);
+  return fin.toISOString().slice(0, 10);              // dernier jour inclus, heure de Paris
+}
+function ferie_(jour) {                               // jours fériés en France métropolitaine
+  if (["01-01", "05-01", "05-08", "07-14", "08-15", "11-01", "11-11", "12-25"].indexOf(jour.toISOString().slice(5, 10)) >= 0) return true;
+  const an = jour.getUTCFullYear(), a = an % 19, b = Math.floor(an / 100), c = an % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const paques = Date.UTC(an, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  return [1, 39, 50].some(x => paques + x * 86400000 === jour.getTime());   // lundi de Pâques, Ascension, lundi de Pentecôte
+}
+function jourLong_(iso) {                             // « lundi 28 décembre 2026 »
+  const d = new Date(iso + "T12:00:00Z");
+  return ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][d.getUTCDay()] + " " + d.getUTCDate() + " " +
+    ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][d.getUTCMonth()] + " " + d.getUTCFullYear();
+}
+function quand_(date) { return Utilities.formatDate(date, "Europe/Paris", "dd/MM/yyyy 'à' HH'h'mm"); }
+function hex_(octets) { return octets.map(o => ((o + 256) % 256).toString(16).padStart(2, "0")).join(""); }
+function html_(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function pdf_(nom, html) { return Utilities.newBlob(html, MimeType.HTML, "document.html").getAs(MimeType.PDF).setName(nom); }
+
+function formulaireRetractation_(reference, a) {     // le modèle de l'annexe à l'article R221-1 du Code de la consommation
+  return ["Formulaire de rétractation",
+          "(à compléter et renvoyer seulement si vous souhaitez vous rétracter)",
+          "À l'attention de " + NOM + (ADRESSE ? ", " + ADRESSE : "") + ", " + DESTINATAIRE + " :",
+          "Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :",
+          "- devis « " + a.devisNom + " », demande " + reference + ", accepté le " + Utilities.formatDate(new Date(a.date), "Europe/Paris", "dd/MM/yyyy"),
+          "- nom du consommateur :", "- adresse du consommateur :",
+          "- signature du consommateur (seulement pour un formulaire envoyé sur papier) :", "- date :"].join("\n");
+}
+function pageHtml_(titre, lignes, pied) {
+  return '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:11pt;color:#111;margin:28px}' +
+    'h1{font-size:17pt;color:#0e1d40;margin:0 0 4px}.s{color:#555;margin:0 0 18px}table{border-collapse:collapse;width:100%}' +
+    'td{border:1px solid #ccc;padding:7px 9px;vertical-align:top}td:first-child{width:32%;background:#f3f4f7;font-weight:bold}' +
+    '.m{font-family:monospace;font-size:9.5pt;word-break:break-all}.p{color:#555;font-size:9pt;margin-top:16px}</style></head><body>' +
+    "<h1>" + html_(titre) + "</h1><p class=\"s\">" + html_(NOM + " · " + SITE) + "</p><table>" +
+    lignes.map(l => "<tr><td>" + html_(l[0]) + '</td><td class="' + (l[2] || "") + '">' + html_(l[1]).replace(/\n/g, "<br>") + "</td></tr>").join("") +
+    "</table><p class=\"p\">" + html_(pied) + "</p></body></html>";
+}
+function certificatHtml_(reference, a) {
+  const le = new Date(a.date);
+  return pageHtml_("Certificat d'acceptation de devis", [
+    ["Demande", reference],
+    ["Document accepté", a.devisNom + " (" + a.taille + " octets)"],
+    ["Empreinte SHA-256 du document", a.empreinte, "m"],
+    ["Déclaration du client", "J'ai lu ce devis et je l'accepte : bon pour accord."],
+    ["Nom indiqué par le client", a.nom],
+    ["Adresse e-mail vérifiée", a.email + "\nvérifiée par un code à usage unique envoyé à cette adresse le " + quand_(new Date(a.codeEnvoye)) + " et saisi sur le site"],
+    ["Date et heure de l'acceptation", Utilities.formatDate(le, "Europe/Paris", "dd/MM/yyyy 'à' HH:mm:ss") + " (heure de Paris)\n" + a.date + " (UTC)"],
+    ["Début des travaux avant la fin du délai de rétractation", a.anticipe ? "Demandé par le client : « Je demande que les travaux commencent avant la fin du délai de rétractation. Si je me rétracte ensuite, je paierai les travaux déjà réalisés. »" : "Non demandé"],
+    ["Droit de rétractation", "14 jours, jusqu'au " + jourLong_(a.fin) + " inclus"],
+    ["Navigateur du client", a.navigateur || "non communiqué", "m"],
+    ["Identifiant de l'acceptation", a.id, "m"]
+  ], "Certificat établi automatiquement par le site de " + NOM + " au moment de l'acceptation ; il a été envoyé par e-mail au client et à " + NOM +
+     ". L'empreinte SHA-256 identifie le document accepté : la moindre modification du document donnerait une autre empreinte.");
+}
+function retractationHtml_(reference, a) {
+  return pageHtml_("Accusé de réception de rétractation", [
+    ["Demande", reference],
+    ["Devis concerné", a.devisNom + "\naccepté le " + quand_(new Date(a.date))],
+    ["Empreinte SHA-256 du devis accepté", a.empreinte, "m"],
+    ["Rétractation reçue le", Utilities.formatDate(new Date(a.retracte), "Europe/Paris", "dd/MM/yyyy 'à' HH:mm:ss") + " (heure de Paris), avec le bouton « Me rétracter » du site"],
+    ["Client", a.nom + " · " + a.email],
+    ["Motif", a.motif || "Aucun (il n'est pas obligatoire)"],
+    ["Conséquence", "L'acceptation du devis est annulée. Un paiement déjà versé est remboursé au plus tard 14 jours après la rétractation." +
+                    (a.anticipe ? " Le client avait demandé un début des travaux avant la fin du délai : les travaux déjà réalisés restent dus, en proportion du devis." : "")]
+  ], "Accusé de réception établi automatiquement par le site de " + NOM + " et envoyé par e-mail au client et à " + NOM + ".");
+}
+
 /* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
 function prevenirDevis() {
   const verrou = LockService.getScriptLock();
@@ -469,7 +728,7 @@ function prevenirDevis() {
         feuille.getRange(k + 2, colonne).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texte).setLinkUrl(f.getUrl()).build());
         // le statut avance à « Devis envoyé », s'il n'en était pas encore là (ou revient des « Remarques du client »)
         const avant = String(l[col("Statut")]);
-        if (ALERTE_DEVIS && (STATUTS.indexOf(avant) < STATUTS.indexOf("Devis envoyé") || avant === "Remarques du client")) {
+        if (ALERTE_DEVIS && (STATUTS.indexOf(avant) < STATUTS.indexOf("Devis envoyé") || avant === "Remarques du client" || avant === "Rétractation")) {
           feuille.getRange(k + 2, col("Statut") + 1).setValue("Devis envoyé");
           l[col("Statut")] = "Devis envoyé";
         }
