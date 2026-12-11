@@ -26,6 +26,11 @@
  * par e-mail (« Votre devis est prêt ») et, dans le tableau, le statut passe à « Devis envoyé » et la colonne
  * « Devis » reçoit le lien du devis avec sa date d'envoi : c'est la tâche « prevenirDevis », lancée toutes les
  * 10 minutes par Google (installer() la met en place).
+ *
+ * Remarques : sous son devis, le client peut écrire ses remarques et les envoyer. L'entreprise les reçoit par e-mail
+ * (répondre répond au client), elles s'ajoutent à la colonne « Remarques » du tableau et le statut passe à
+ * « Remarques du client ». Un nouveau devis déposé ensuite est envoyé au client comme « nouvelle version », et le
+ * statut revient à « Devis envoyé ».
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
@@ -41,7 +46,8 @@ const ACCUSE_RECEPTION = true;                     // false : ne pas écrire au 
 const PREFIXE = "NI";
 const SIGNES = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";    // ni 0, O, 1, I, L : une référence se dicte sans erreur
 const FORME_REFERENCE = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
-const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Devis accepté", "Travaux en cours", "Terminé", "Sans suite"];
+const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté", "Travaux en cours", "Terminé", "Sans suite"];
+const MAX_REMARQUE = 3000;                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
 const COLONNES = ["Référence", "Date", "Statut", "Nom", "Téléphone", "E-mail", "Code postal", "Commune", "Quand", "Travaux", "Projet", "Documents", "Dossier"];
@@ -71,7 +77,8 @@ function installer() {
     feuille.setColumnWidth(11, 380);
     feuille.setColumnWidth(12, 320);
   }
-  colonneDevis_(feuille);                          // la colonne « Devis », ajoutée aussi à un tableau déjà commencé
+  colonne_(feuille, "Devis", 300);                 // les colonnes « Devis » et « Remarques », ajoutées aussi
+  colonne_(feuille, "Remarques", 420);             // à un tableau déjà commencé
   // Statut de chaque demande : une liste à choisir, pour suivre le projet
   feuille.getRange("C2:C").setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUTS, true).build());
   // Toutes les 10 minutes : prévenir les clients dont le devis vient d'être déposé
@@ -319,8 +326,11 @@ function actionDevis_(d) {
       const dem = demande_(reference, texte_(x.email, 160));
       if (!dem) return { reference: reference, inconnue: true };
       const dossier = dossierDemande_(reference, dem.dossier);
-      return { reference: reference, date: dem.date, devis: dossier ? devisDe_(dossier).map(f => ({
-        id: f.getId(), nom: f.getName(), maj: f.getLastUpdated().toISOString() })) : [] };
+      const devis = dossier ? devisDe_(dossier).map(f => ({ id: f.getId(), nom: f.getName(), maj: f.getLastUpdated().toISOString() })) : [];
+      // des remarques envoyées après le dernier devis : le site montre qu'elles sont bien reçues
+      const remarque = PropertiesService.getScriptProperties().getProperty("remarque:" + reference);
+      return { reference: reference, date: dem.date, devis: devis,
+               remarque: remarque && devis.length && remarque > devis[0].maj ? remarque : "" };
     }) };
   }
   const reference = texte_(d.reference, 20).toUpperCase();
@@ -329,6 +339,7 @@ function actionDevis_(d) {
   const dossier = dossierDemande_(reference, dem.dossier);
   const fichier = dossier && devisDe_(dossier).filter(f => f.getId() === String(d.id || ""))[0];
   if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
+  if (d.action === "devis-remarque") return remarque_(reference, dem, fichier, dossier, texte_(d.texte, MAX_REMARQUE));
   const doc = documentDevis_(fichier, reference);
   if (d.action === "devis-fichier") {
     return { ok: true, nom: doc.getName(), type: doc.getContentType(), donnees: Utilities.base64Encode(doc.getBytes()) };
@@ -348,6 +359,57 @@ function actionDevis_(d) {
     return { ok: true, email: dem.email };
   }
   return { ok: false, erreur: "Action inconnue." };
+}
+
+/* ---------- Les remarques du client sur son devis : e-mail à l'entreprise, colonne « Remarques », statut ---------- */
+function remarque_(reference, dem, fichier, dossier, texte) {
+  if (texte.length < 3) return { ok: false, erreur: "Écrivez vos remarques avant de les envoyer." };
+  if (dejaTrop_("remarques:" + reference, 5) || dejaTrop_("remarques", 100)) {
+    return { ok: false, erreur: "Vous nous avez déjà envoyé plusieurs remarques : nous vous répondons au plus vite. Si c'est urgent, appelez-nous au " + TELEPHONE + "." };
+  }
+  const maintenant = new Date();
+  const le = Utilities.formatDate(maintenant, "Europe/Paris", "dd/MM/yyyy 'à' HH'h'mm");
+  const reglages = PropertiesService.getScriptProperties();
+  // 1. l'e-mail à l'entreprise : répondre à cet e-mail répond au client
+  MailApp.sendEmail({
+    to: DESTINATAIRE,
+    replyTo: dem.email,
+    name: NOM + " · site",
+    subject: reference + " · Remarques de " + dem.nom + " sur son devis",
+    body: [
+      dem.nom + " a envoyé des remarques sur son devis « " + fichier.getName() + " », le " + le + " (demande " + reference + ") :",
+      "",
+      texte,
+      "",
+      "Pour lui répondre : répondez simplement à cet e-mail (il part à " + dem.email + ").",
+      "Pour un nouveau devis : déposez-le dans le dossier de la demande, avec un nom qui commence par « Devis ».",
+      "Le client le recevra par e-mail quelques minutes après, et le verra sur le site, rubrique « Mon projet ».",
+      "",
+      "Dossier de la demande : " + dossier.getUrl()
+    ].join("\n")
+  });
+  reglages.setProperty("remarque:" + reference, maintenant.toISOString());
+  // 2. le tableau : les remarques s'ajoutent à la colonne « Remarques », le statut passe à « Remarques du client »
+  const verrou = LockService.getScriptLock();
+  try {
+    verrou.waitLock(10000);
+    const feuille = SpreadsheetApp.openById(reglages.getProperty("FEUILLE")).getSheets()[0];
+    if (String(feuille.getRange(dem.ligne, 1).getValue()).toUpperCase() === reference) {   // la ligne n'a pas bougé
+      const cellule = feuille.getRange(dem.ligne, colonne_(feuille, "Remarques", 420));
+      const avant = String(cellule.getValue() || "");
+      const ajout = le + " · sur « " + fichier.getName() + " » :\n" + texte;
+      cellule.setValue(sansFormule_(((avant ? avant + "\n\n" : "") + ajout).slice(-45000)));
+      const statut = COLONNES.indexOf("Statut") + 1;
+      if (STATUTS.indexOf(String(feuille.getRange(dem.ligne, statut).getValue())) <= STATUTS.indexOf("Remarques du client")) {
+        feuille.getRange(dem.ligne, statut).setValue("Remarques du client");
+      }
+    }
+  } catch (err) {
+    console.error("Remarques " + reference + " : " + err);                                // l'e-mail est parti : c'est l'essentiel
+  } finally {
+    verrou.releaseLock();
+  }
+  return { ok: true, date: maintenant.toISOString() };
 }
 
 /* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
@@ -387,7 +449,7 @@ function prevenirDevis() {
             "Bonjour " + l[col("Nom")] + ",",
             "",
             (nouvelle ? "Voici la nouvelle version de votre devis" : "Votre devis est prêt") + ", pour votre demande " + reference + date + ".",
-            "Vous le trouverez en pièce jointe, et aussi sur notre site, rubrique « Mon projet » :",
+            "Vous le trouverez en pièce jointe, et aussi sur notre site, rubrique « Mon projet », où vous pouvez nous envoyer vos remarques :",
             SITE + "?ref=" + reference + "#contact",
             "",
             "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous au " + TELEPHONE + " en rappelant votre référence.",
@@ -400,13 +462,14 @@ function prevenirDevis() {
         reglages.setProperty("prevenu:" + f.getId(), maintenant.toISOString());
         reglages.setProperty("devis:" + reference, f.getId());
         // dans le tableau, colonne « Devis » : le lien du devis (un clic l'ouvre) et la date d'envoi au client
-        colonne = colonne || colonneDevis_(feuille);
+        colonne = colonne || colonne_(feuille, "Devis", 300);
         const texte = f.getName() + (ALERTE_DEVIS
           ? " · envoyé au client le " + Utilities.formatDate(maintenant, "Europe/Paris", "dd/MM/yyyy 'à' HH'h'mm")
           : " · déposé le " + Utilities.formatDate(f.getLastUpdated(), "Europe/Paris", "dd/MM/yyyy"));
         feuille.getRange(k + 2, colonne).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texte).setLinkUrl(f.getUrl()).build());
-        // le statut avance à « Devis envoyé », s'il n'en était pas encore là
-        if (ALERTE_DEVIS && STATUTS.indexOf(String(l[col("Statut")])) < STATUTS.indexOf("Devis envoyé")) {
+        // le statut avance à « Devis envoyé », s'il n'en était pas encore là (ou revient des « Remarques du client »)
+        const avant = String(l[col("Statut")]);
+        if (ALERTE_DEVIS && (STATUTS.indexOf(avant) < STATUTS.indexOf("Devis envoyé") || avant === "Remarques du client")) {
           feuille.getRange(k + 2, col("Statut") + 1).setValue("Devis envoyé");
           l[col("Statut")] = "Devis envoyé";
         }
@@ -420,14 +483,14 @@ function prevenirDevis() {
   }
 }
 
-function colonneDevis_(feuille) {                  // le numéro de la colonne « Devis » ; créée au bout du tableau si elle manque
+function colonne_(feuille, titre, largeur) {        // le numéro de la colonne qui porte ce titre ; créée au bout du tableau si elle manque
   const n = Math.max(feuille.getLastColumn(), 1);
   const titres = feuille.getRange(1, 1, 1, n).getValues()[0].map(t => String(t).trim().toLowerCase());
-  const i = titres.indexOf("devis");
+  const i = titres.indexOf(titre.toLowerCase());
   if (i >= 0) return i + 1;
   const c = Math.max(n, COLONNES.length) + 1;
-  feuille.getRange(1, c).setValue("Devis").setFontWeight("bold").setBackground("#0e1d40").setFontColor("#f7c600");
-  feuille.setColumnWidth(c, 300);
+  feuille.getRange(1, c).setValue(titre).setFontWeight("bold").setBackground("#0e1d40").setFontColor("#f7c600");
+  feuille.setColumnWidth(c, largeur);
   return c;
 }
 
@@ -450,14 +513,15 @@ function demande_(reference, email) {               // la demande, seulement si 
   const n = feuille.getLastRow() - 1;
   const lignes = n > 0 ? feuille.getRange(2, 1, n, COLONNES.length).getValues() : [];
   const i = c => COLONNES.indexOf(c);
-  const l = lignes.filter(l => String(l[0]).toUpperCase() === reference && String(l[i("E-mail")]).trim().toLowerCase() === email.toLowerCase())[0];
+  const k = lignes.findIndex(l => String(l[0]).toUpperCase() === reference && String(l[i("E-mail")]).trim().toLowerCase() === email.toLowerCase());
+  const l = lignes[k];
   if (!l) {                                           // trop d'essais manqués : on ne répond plus pendant une heure
     dejaTrop_("echecs:" + reference, 10);
     dejaTrop_("echecs", 300);
     return null;
   }
   const date = l[i("Date")] instanceof Date ? Utilities.formatDate(l[i("Date")], "Europe/Paris", "yyyy-MM-dd") : "";
-  return { nom: String(l[i("Nom")]), email: String(l[i("E-mail")]).trim(), date: date, dossier: String(l[i("Dossier")]) };
+  return { nom: String(l[i("Nom")]), email: String(l[i("E-mail")]).trim(), date: date, dossier: String(l[i("Dossier")]), ligne: k + 2 };
 }
 
 function dossierDemande_(reference, adresse) {

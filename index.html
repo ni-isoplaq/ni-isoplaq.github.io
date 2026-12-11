@@ -415,6 +415,19 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .devis-a .btn-o{color:var(--ink)}
 .devis-a svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .devis-a .note{flex-basis:100%;margin:0}
+@media(max-width:700px){
+  .devis-a{align-items:stretch;gap:.5rem;padding:.6rem .75rem calc(.6rem + env(safe-area-inset-bottom,0px))}
+  .devis-a .btn{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:.3rem;min-height:58px;padding:.45rem .3rem;border-radius:12px;font-size:.84rem;line-height:1.15}
+  .devis-mail-a{display:none}
+}
+.devis-p{display:grid;justify-items:center;gap:12px;width:100%}
+.devis-rq{width:min(900px,100%);display:grid;gap:.7rem;margin:.5rem 0 .75rem;padding:1.1rem 1.2rem 1.2rem;border:2px solid var(--yellow);border-radius:14px;background:var(--card)}
+.devis-rq .f label{white-space:normal;font-family:var(--display);font-size:1.08rem;font-weight:700;color:var(--ink)}
+.devis-rq textarea{min-height:120px}
+.devis-rq .note{margin:0}
+.devis-rq-a{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
+.devis-rq-ok{margin:0;padding:.75rem .95rem;border-radius:10px;background:color-mix(in srgb,var(--yellow) 22%,var(--card));color:var(--ink);font-weight:600}
+.suivi-l .rq{color:var(--ink);font-weight:600}
 
 /* Barre d'appel sur téléphone */
 .bar{display:none}
@@ -796,10 +809,26 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     <div><h3 id="devis-t">Votre devis</h3><p id="devis-m"></p></div>
     <button class="devis-ferme" type="button" data-fermer aria-label="Fermer le devis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="devis-c" id="devis-c"></div>
+  <div class="devis-c" id="devis-c">
+    <div class="devis-p" id="devis-p"></div>
+    <form class="devis-rq" id="devis-rq" hidden novalidate>
+      <p class="devis-rq-ok" id="devis-rq-ok" role="status" hidden></p>
+      <div class="f">
+        <label for="devis-rq-t">Une remarque, une question sur ce devis ?</label>
+        <p class="note">Écrivez-la ici : nous vous répondons par e-mail et, si besoin, nous vous préparons un nouveau devis, qui vous sera envoyé par e-mail et apparaîtra ici.</p>
+        <textarea id="devis-rq-t" maxlength="3000" placeholder="Par exemple : une pièce à ajouter, une finition à changer, une question sur une ligne du devis…"></textarea>
+      </div>
+      <div class="devis-rq-a">
+        <button class="btn btn-y" type="submit" id="devis-rq-b" data-stat="devis/remarque">Envoyer mes remarques</button>
+        <span class="note" id="devis-rq-n">0 / 3000</span>
+      </div>
+      <p class="note" id="devis-rq-msg" role="alert"></p>
+    </form>
+  </div>
   <div class="devis-a">
     <a class="btn btn-y" id="devis-dl" href="#" download hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Télécharger</a>
     <button class="btn btn-o" type="button" id="devis-mail"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6l8.5 7 8.5-7"/></svg><span id="devis-mail-t">Recevoir par e-mail</span></button>
+    <button class="btn btn-o" type="button" id="devis-rq-aller" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Faire une remarque</button>
     <p class="note" id="devis-msg" role="status"></p>
   </div>
 </dialog>
@@ -1192,6 +1221,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   const appeler = corps => fetch(SITE.envoi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(corps) })
     .then(r => r.json());
   const dateLongue = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const dateHeure = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) +
+    " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h"); };
   const ICONE_DEVIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
   let suivis = [];
   function afficherSuivi() {
@@ -1200,7 +1231,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     zone.innerHTML = suivis.map(s => {
       const qui = `Demande ${s.reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
       if (!s.devis.length) return `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : dès que votre devis sera prêt, vous le recevrez par e-mail, et il apparaîtra ici.</span></div></div>`;
-      return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span></div>` +
+      const rq = s.remarque ? `<span class="rq">Vos remarques du ${dateHeure(s.remarque)} sont bien reçues : nous vous répondons par e-mail.</span>` : "";
+      return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span>${rq}</div>` +
         `<button class="btn btn-y" type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}" data-stat="devis/voir">Voir mon devis</button>` +
         (s.devis.length > 1 ? `<div class="autres"><span>Versions précédentes :</span>` + s.devis.slice(1).map(d =>
           `<button type="button" data-devis="${s.reference}" data-id="${echapper(d.id)}">${echapper(d.nom)}</button>`).join("") + "</div>" : "") + "</div>";
@@ -1251,11 +1283,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   // la page du devis : voir, télécharger, recevoir par e-mail (à l'adresse de la demande)
   const pageDevis = $("devis-d");
   let enCours = null, lienDevis = "", jeton = 0, pdfjs = null;
+  const brouillons = {};                               // remarques en cours d'écriture, par demande : gardées si la page se ferme
+  const compter = () => { if ($("devis-rq-n")) $("devis-rq-n").textContent = `${$("devis-rq-t").value.length} / 3000`; };
   async function montrerPdf(octets, j) {
     pdfjs = pdfjs || await import(new URL("vendor/pdfjs/pdf.min.mjs", location.href).href);
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", location.href).href;
     const pdf = await pdfjs.getDocument({ data: octets, standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", location.href).href }).promise;
-    const zone = $("devis-c"), largeur = Math.min(zone.clientWidth - 24, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const zone = $("devis-p"), largeur = Math.min($("devis-c").clientWidth - 24, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
     zone.innerHTML = "";
     for (let n = 1; n <= pdf.numPages && j === jeton; n++) {
       const page = await pdf.getPage(n);
@@ -1275,9 +1309,16 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     const j = ++jeton;
     enCours = { reference, id, email: s.email };
     $("devis-m").textContent = `Demande ${reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
-    $("devis-c").innerHTML = '<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement du devis…</p>';
-    $("devis-dl").hidden = true;
-    $("devis-mail-t").textContent = `Recevoir par e-mail (${s.email})`;
+    $("devis-p").innerHTML = '<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement du devis…</p>';
+    $("devis-c").scrollTop = 0;
+    $("devis-dl").hidden = $("devis-rq").hidden = $("devis-rq-aller").hidden = true;
+    $("devis-rq-t").value = brouillons[reference] || "";
+    $("devis-rq-msg").textContent = "";
+    $("devis-rq-ok").hidden = !s.remarque;
+    $("devis-rq-ok").textContent = s.remarque ? `Vos remarques du ${dateHeure(s.remarque)} sont bien reçues : nous vous répondons par e-mail. Vous pouvez en ajouter d’autres ci-dessous.` : "";
+    compter();
+    $("devis-mail-t").textContent = "Recevoir par e-mail";
+    $("devis-mail-t").insertAdjacentHTML("beforeend", `<span class="devis-mail-a"> (${echapper(s.email)})</span>`);
     $("devis-mail").disabled = false;
     $("devis-msg").textContent = "";
     pageDevis.showModal();
@@ -1290,11 +1331,12 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       lienDevis = URL.createObjectURL(new Blob([octets], { type: r.type }));
       Object.assign($("devis-dl"), { href: lienDevis, download: r.nom, hidden: false });
       if (r.type === "application/pdf") await montrerPdf(octets, j);
-      else if (/^image\//.test(r.type)) $("devis-c").innerHTML = `<img src="${lienDevis}" alt="Devis, demande ${reference}">`;
-      else $("devis-c").innerHTML = '<p class="devis-att">Ce document ne s’affiche pas ici : téléchargez-le, ou recevez-le par e-mail.</p>';
+      else if (/^image\//.test(r.type)) $("devis-p").innerHTML = `<img src="${lienDevis}" alt="Devis, demande ${reference}">`;
+      else $("devis-p").innerHTML = '<p class="devis-att">Ce document ne s’affiche pas ici : téléchargez-le, ou recevez-le par e-mail.</p>';
+      if (j === jeton) $("devis-rq").hidden = $("devis-rq-aller").hidden = false;   // sous le devis : la zone de remarques
     } catch (err) {
       if (j !== jeton) return;
-      $("devis-c").innerHTML = `<p class="devis-att">${echapper(err && err.message && !/fetch|network|JSON/i.test(err.message) ? err.message : "Le devis n’a pas pu être chargé.")} Vérifiez votre connexion et réessayez, ou appelez-nous.</p>`;
+      $("devis-p").innerHTML = `<p class="devis-att">${echapper(err && err.message && !/fetch|network|JSON/i.test(err.message) ? err.message : "Le devis n’a pas pu être chargé.")} Vérifiez votre connexion et réessayez, ou appelez-nous.</p>`;
     }
   }
   document.addEventListener("click", e => {
@@ -1316,6 +1358,34 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         m.textContent = "L’envoi n’a pas abouti : vérifiez votre connexion et réessayez.";
         b.disabled = false;
       }
+    });
+    // les remarques du client sur ce devis : envoyées à l'entreprise, qui répond par e-mail ou prépare un nouveau devis
+    $("devis-rq-t").addEventListener("input", () => { if (enCours) brouillons[enCours.reference] = $("devis-rq-t").value; compter(); });
+    $("devis-rq-aller").addEventListener("click", () => {
+      $("devis-rq").scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      $("devis-rq-t").focus({ preventScroll: true });
+    });
+    $("devis-rq").addEventListener("submit", async e => {
+      e.preventDefault();
+      const t = $("devis-rq-t"), b = $("devis-rq-b"), m = $("devis-rq-msg"), texte = t.value.trim(), ici = enCours;
+      if (texte.length < 3) { m.textContent = "Écrivez vos remarques avant de les envoyer."; t.focus(); return; }
+      b.disabled = true;
+      m.textContent = "Envoi de vos remarques…";
+      try {
+        const r = await appeler(Object.assign({ action: "devis-remarque", texte }, ici));
+        if (!r.ok) { m.textContent = r.erreur || "L’envoi n’a pas abouti : réessayez."; return; }
+        delete brouillons[ici.reference];
+        const s = suivis.find(x => x.reference === ici.reference);
+        if (s) { s.remarque = r.date; afficherSuivi(); }
+        if (enCours !== ici) return;
+        t.value = ""; compter();
+        m.textContent = "";
+        $("devis-rq-ok").textContent = "Merci, vos remarques sont envoyées. Nous vous répondons par e-mail ; si elles changent le devis, la nouvelle version vous sera envoyée par e-mail et apparaîtra ici.";
+        $("devis-rq-ok").hidden = false;
+        $("devis-rq-ok").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      } catch (err) {
+        m.textContent = "L’envoi n’a pas abouti : vérifiez votre connexion et réessayez. Votre texte est gardé.";
+      } finally { b.disabled = false; }
     });
   }
 

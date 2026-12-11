@@ -191,6 +191,20 @@ autrement (« Brouillon … ») et renommez-le quand il est prêt. Ce sont les t
 (« prevenirDevis », toutes les 10 minutes, mise en place par `installer`) ; pour ne plus prévenir les clients :
 `ALERTE_DEVIS = false` en haut du programme (la colonne « Devis » reçoit encore le lien, « déposé le … »). Les e-mails envoyés restent dans « Messages envoyés » de Gmail.
 
+**Les remarques du client** : sous le devis affiché, une zone « Une remarque, une question sur ce devis ? » (le bouton
+« Faire une remarque » y mène). Le client écrit et envoie ; alors :
+
+- Ni Isoplaq reçoit un e-mail « NI-… · Remarques de … sur son devis », avec le texte, le nom du devis concerné et le
+  lien du dossier. **Répondre à cet e-mail répond au client** ;
+- dans le tableau, la colonne « Remarques » reçoit le texte, daté (les remarques suivantes s’ajoutent dessous), et le
+  statut passe à « Remarques du client » ;
+- sur le site, « Mon projet » montre au client que ses remarques sont bien reçues.
+
+Si les remarques changent le devis : déposez la nouvelle version dans le même dossier, avec un nom qui commence par
+« Devis » (« Devis cuisine v2.pdf »). Le client la reçoit par e-mail (« nouvelle version de votre devis »), elle
+s’affiche en premier dans « Mon projet » (les autres dans « Versions précédentes ») et le statut revient à « Devis
+envoyé ». 5 envois de remarques par heure au plus pour une demande, 3 000 caractères chacun.
+
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
 
