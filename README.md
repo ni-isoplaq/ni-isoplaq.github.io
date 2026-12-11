@@ -169,10 +169,10 @@ un nom qui commence par « Devis »** (`Devis NI-261210-K7QM.pdf`). PDF de préf
 est changé en PDF ; une photo s’affiche aussi. Pour une nouvelle version, déposer un autre fichier « Devis… » : le
 plus récent est montré en premier, les autres restent dans « Versions précédentes ».
 
-Sur le site, rubrique « Mon projet » (formulaire) :
+Sur le site, rubrique « Mon projet » du menu, qui mène à « Parlons de votre projet » (le formulaire) ; « Contact » mène au cadre « Nous joindre » :
 
 - le navigateur qui a envoyé la demande garde sa référence et son adresse e-mail ; quand un devis existe, un
-  **bouton jaune « Voir mon devis »** apparaît (et une pastille jaune sur le bouton « Mon projet » du téléphone) ;
+  **bouton jaune « Voir mon devis »** apparaît (et une pastille jaune sur « Mon projet », dans le menu et sur le bouton du bas de l’écran du téléphone) ;
   sans devis, la demande s’affiche avec « votre devis apparaîtra ici dès qu’il sera prêt » ;
 - depuis un autre appareil : « Vous avez déjà fait une demande ? Retrouvez votre devis », avec la référence et
   l’adresse e-mail de la demande. Le lien de l’accusé de réception (`…/?ref=NI-…#contact`) remplit la référence ;

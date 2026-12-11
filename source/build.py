@@ -243,7 +243,9 @@ def assembler():
     # « Nos réalisations » prend place juste après les prestations
     apres = next((k + 1 for k, (i, _) in enumerate(nav) if i == "prestations"), min(1, len(nav)))
     nav.insert(apres, ("realisations", "Nos réalisations"))
-    nav += [("contact", "Contact"), ("appli", "Application")]
+    # « Mon projet » mène à « Parlons de votre projet » : la demande, son suivi et le devis ;
+    # « Contact » au cadre « Nous joindre » (téléphone, adresse, horaires)
+    nav += [("contact", "Mon projet"), ("joindre", "Contact"), ("appli", "Application")]
     cartes = [it["titre"] for p in autres if p["genre"] == "cartes" for it in p["items"]]
     repli = next((p["_id"] for p in autres if p["genre"] == "cartes"), "contact")
 
