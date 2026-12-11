@@ -182,11 +182,14 @@ Sur le site, rubrique « Mon projet » (formulaire) :
 
 **Le client est aussi prévenu par e-mail** : 5 à 15 minutes après le dépôt, il reçoit « Votre devis est prêt », le
 devis en pièce jointe et le lien vers « Mon projet » (« nouvelle version de votre devis » pour un devis suivant), et le
-statut de la demande passe à « Devis envoyé » dans le tableau. Les 5 premières minutes laissent le temps de corriger
+statut de la demande passe à « Devis envoyé » dans le tableau. **Le tableau garde aussi le lien du devis** : la
+colonne « Devis » (ajoutée au bout du tableau par `installer`, ou au premier devis) reçoit le nom du fichier et sa date
+d’envoi, « Devis cuisine.pdf · envoyé au client le 11/12/2026 à 14h32 » ; un clic ouvre le devis (pour un devis
+suivant, la case montre la dernière version). Les 5 premières minutes laissent le temps de corriger
 une erreur (mauvais fichier, mauvais dossier). **Un brouillon ne doit donc pas s’appeler « Devis… »** : nommez-le
 autrement (« Brouillon … ») et renommez-le quand il est prêt. Ce sont les tâches automatiques du programme Google
 (« prevenirDevis », toutes les 10 minutes, mise en place par `installer`) ; pour ne plus prévenir les clients :
-`ALERTE_DEVIS = false` en haut du programme. Les e-mails envoyés restent dans « Messages envoyés » de Gmail.
+`ALERTE_DEVIS = false` en haut du programme (la colonne « Devis » reçoit encore le lien, « déposé le … »). Les e-mails envoyés restent dans « Messages envoyés » de Gmail.
 
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.

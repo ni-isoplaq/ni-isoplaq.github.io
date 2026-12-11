@@ -23,8 +23,9 @@
  * sur le site (rubrique « Mon projet », bouton jaune « Voir mon devis »). Le client le voit, le télécharge ou se
  * l'envoie par e-mail, seulement avec la référence ET l'adresse e-mail de sa demande ; l'e-mail part toujours à
  * l'adresse de la demande, jamais à une autre. Quelques minutes après le dépôt d'un devis, le client le reçoit aussi
- * par e-mail (« Votre devis est prêt ») et le statut de la demande passe à « Devis envoyé » : c'est la tâche
- * « prevenirDevis », lancée toutes les 10 minutes par Google (installer() la met en place).
+ * par e-mail (« Votre devis est prêt ») et, dans le tableau, le statut passe à « Devis envoyé » et la colonne
+ * « Devis » reçoit le lien du devis avec sa date d'envoi : c'est la tâche « prevenirDevis », lancée toutes les
+ * 10 minutes par Google (installer() la met en place).
  */
 
 const DESTINATAIRE = "ni.isoplaq@gmail.com";       // qui reçoit les demandes
@@ -70,6 +71,7 @@ function installer() {
     feuille.setColumnWidth(11, 380);
     feuille.setColumnWidth(12, 320);
   }
+  colonneDevis_(feuille);                          // la colonne « Devis », ajoutée aussi à un tableau déjà commencé
   // Statut de chaque demande : une liste à choisir, pour suivre le projet
   feuille.getRange("C2:C").setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUTS, true).build());
   // Toutes les 10 minutes : prévenir les clients dont le devis vient d'être déposé
@@ -350,7 +352,6 @@ function actionDevis_(d) {
 
 /* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
 function prevenirDevis() {
-  if (!ALERTE_DEVIS) return;
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(5000)) return;
   try {
@@ -359,7 +360,7 @@ function prevenirDevis() {
     const maintenant = new Date();
     const depuis = Utilities.formatDate(new Date(maintenant.getTime() - 30 * 86400000), "UTC", "yyyy-MM-dd'T'HH:mm:ss");
     const fichiers = DriveApp.searchFiles("title contains 'Devis' and trashed = false and modifiedDate > '" + depuis + "'");
-    let feuille = null, lignes = null;
+    let feuille = null, lignes = null, colonne = 0;
     while (fichiers.hasNext()) {
       const f = fichiers.next();
       try {
@@ -377,7 +378,7 @@ function prevenirDevis() {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) continue;
         const nouvelle = !!reglages.getProperty("devis:" + reference);                    // une version a déjà été envoyée
         const date = l[col("Date")] instanceof Date ? " du " + Utilities.formatDate(l[col("Date")], "Europe/Paris", "dd/MM/yyyy") : "";
-        MailApp.sendEmail({
+        if (ALERTE_DEVIS) MailApp.sendEmail({
           to: email,
           replyTo: DESTINATAIRE,
           name: NOM,
@@ -398,12 +399,18 @@ function prevenirDevis() {
         });
         reglages.setProperty("prevenu:" + f.getId(), maintenant.toISOString());
         reglages.setProperty("devis:" + reference, f.getId());
+        // dans le tableau, colonne « Devis » : le lien du devis (un clic l'ouvre) et la date d'envoi au client
+        colonne = colonne || colonneDevis_(feuille);
+        const texte = f.getName() + (ALERTE_DEVIS
+          ? " · envoyé au client le " + Utilities.formatDate(maintenant, "Europe/Paris", "dd/MM/yyyy 'à' HH'h'mm")
+          : " · déposé le " + Utilities.formatDate(f.getLastUpdated(), "Europe/Paris", "dd/MM/yyyy"));
+        feuille.getRange(k + 2, colonne).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(texte).setLinkUrl(f.getUrl()).build());
         // le statut avance à « Devis envoyé », s'il n'en était pas encore là
-        if (STATUTS.indexOf(String(l[col("Statut")])) < STATUTS.indexOf("Devis envoyé")) {
+        if (ALERTE_DEVIS && STATUTS.indexOf(String(l[col("Statut")])) < STATUTS.indexOf("Devis envoyé")) {
           feuille.getRange(k + 2, col("Statut") + 1).setValue("Devis envoyé");
           l[col("Statut")] = "Devis envoyé";
         }
-        console.log("Devis " + f.getName() + " envoyé à " + email + " (" + reference + ")");
+        console.log("Devis " + f.getName() + (ALERTE_DEVIS ? " envoyé à " + email : " noté dans le tableau") + " (" + reference + ")");
       } catch (err) {
         console.error("Devis " + f.getName() + " : " + err);                              // un fichier en échec n'arrête pas les autres
       }
@@ -411,6 +418,17 @@ function prevenirDevis() {
   } finally {
     verrou.releaseLock();
   }
+}
+
+function colonneDevis_(feuille) {                  // le numéro de la colonne « Devis » ; créée au bout du tableau si elle manque
+  const n = Math.max(feuille.getLastColumn(), 1);
+  const titres = feuille.getRange(1, 1, 1, n).getValues()[0].map(t => String(t).trim().toLowerCase());
+  const i = titres.indexOf("devis");
+  if (i >= 0) return i + 1;
+  const c = Math.max(n, COLONNES.length) + 1;
+  feuille.getRange(1, c).setValue("Devis").setFontWeight("bold").setBackground("#0e1d40").setFontColor("#f7c600");
+  feuille.setColumnWidth(c, 300);
+  return c;
 }
 
 function referenceDuDossier_(fichier, racine) {     // la référence du dossier de demande qui contient ce fichier
