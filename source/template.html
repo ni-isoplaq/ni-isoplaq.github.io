@@ -1274,7 +1274,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         const tampon = a.tampon === "attente" ? "<span>Votre devis signé, avec le tampon « Bon pour accord », est en préparation : il arrive par e-mail dans quelques minutes.</span>" : "";
         return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>${tampon}` +
           (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span>Délai de rétractation terminé le ${jourLong(a.fin)}.</span>`) + rq + "</div>" +
-          '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Certificat", "btn-o") +
+          // le devis signé n'est montré qu'une fois le tampon ajouté : avant, ce serait le devis sans tampon
+          '<div class="suivi-b">' + (tampon ? "" : bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y")) + bouton(s, a.certificatId, "certificat", "Certificat", tampon ? "btn-y" : "btn-o") +
           (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
           (nouveau ? `<div class="autres"><span>Un nouveau devis est arrivé :</span><button type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}">${echapper(s.devis[0].nom)}</button></div>` : "") + "</div>";
       }
@@ -1541,7 +1542,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       $("devis-ok-3").innerHTML = `<p><b>Devis accepté le ${dateHeure(a.date)}. Merci !</b></p>` +
         "<p>Dans quelques minutes, vous recevez par e-mail votre devis signé, avec le tampon « Bon pour accord », et votre certificat d’acceptation ; ils restent aussi dans « Mon projet ».</p>" +
         `<p>Vous pouvez vous rétracter jusqu’au <b>${jourLong(a.fin)}</b> inclus, avec le bouton « Me rétracter » de « Mon projet ».</p>` +
-        '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Voir le certificat", "btn-o") + "</div>";
+        '<div class="suivi-b">' + (a.tampon === "attente" ? "" : bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y")) + bouton(s, a.certificatId, "certificat", "Voir le certificat", "btn-o") + "</div>";
       etape(3);
       ok.scrollIntoView({ block: "nearest" });
       suivreTampon();
