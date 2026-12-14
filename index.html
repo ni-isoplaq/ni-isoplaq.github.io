@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Site vitrine et application installable d’une entreprise de plâtrerie, d’isolation et de rénovation intérieure. On y lit les prestations, la démarche et les atouts de l’entreprise, on l’appelle ou on lui présente son projet avec un formulaire. Bandeau bleu nuit et jaune, maison dessinée en coupe dont chaque pièce montre un métier.">
 <meta name="description" content="Ni Isoplaq : plâtrerie et cloisons, isolation et doublage, faux plafonds et aménagement intérieur, rénovation intérieure, coordination des artisans partenaires. De la première idée aux dernières finitions, donnons vie à vos envies !">
 <meta name="theme-color" content="#0e1d40">
-<meta name="version-code" content="064d47e82658">
+<meta name="version-code" content="72f894f44b30">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1327,7 +1327,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       const a = acceptee(s);
       if (a) {                                          // devis accepté : devis signé, certificat, rétractation pendant 14 jours
         const nouveau = s.devis[0].id !== a.devisId;
-        const tampon = a.tampon === "attente" ? "<span>Votre devis signé, avec le tampon « Bon pour accord », est en préparation : il arrive par e-mail dans quelques minutes.</span>" : "";
+        const tampon = a.tampon === "attente" ? "<span>Votre devis signé, avec le tampon « Bon pour accord », est en préparation : il arrive par e-mail dans quelques minutes (pensez à regarder les indésirables).</span>" : "";
         return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>${tampon}` +
           (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span>Délai de rétractation terminé le ${jourLong(a.fin)}.</span>`) + rq + "</div>" +
           // le devis signé n'est montré qu'une fois le tampon ajouté : avant, ce serait le devis sans tampon
@@ -1596,7 +1596,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       $("devis-ok-aller").hidden = true;
       ok.querySelector("h4").textContent = "Devis accepté";
       $("devis-ok-3").innerHTML = `<p><b>Devis accepté le ${dateHeure(a.date)}. Merci !</b></p>` +
-        "<p>Dans quelques minutes, vous recevez par e-mail votre devis signé, avec le tampon « Bon pour accord », et votre certificat d’acceptation ; ils restent aussi dans « Mon projet ».</p>" +
+        "<p>Dans quelques minutes, vous recevez par e-mail votre devis signé, avec le tampon « Bon pour accord », et votre certificat d’acceptation (pensez à regarder les indésirables) ; ils restent aussi dans « Mon projet ».</p>" +
         `<p>Vous pouvez vous rétracter jusqu’au <b>${jourLong(a.fin)}</b> inclus, avec le bouton « Me rétracter » de « Mon projet ».</p>` +
         '<div class="suivi-b">' + (a.tampon === "attente" ? "" : bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y")) + bouton(s, a.certificatId, "certificat", "Voir le certificat", "btn-o") + "</div>";
       etape(3);
