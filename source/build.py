@@ -11,6 +11,7 @@ Les données viennent de Google, lues par tools/maj_google.py :
     data/agenda.json   ← l'agenda Google (fermetures, salons, rendez-vous publics)
 """
 import datetime
+import hashlib
 import html
 import json
 import re
@@ -386,6 +387,9 @@ def assembler():
     parties_html = "".join(parties_html)
 
     page = (SOURCE / "template.html").read_text(encoding="utf-8")
+    # l'empreinte du programme du site : elle change avec le modèle ou l'assemblage, pas avec les textes venus de Google ;
+    # une page restée ouverte la compare à celle du site en ligne, pour se recharger après une mise à jour
+    code = hashlib.sha256((SOURCE / "template.html").read_bytes() + Path(__file__).read_bytes()).hexdigest()[:12]
     blocs = {
         "ALERTE": alerte, "NAV": "\n".join(f'      <a href="#{i}">{esc(t)}</a>' for i, t in nav),
         "ACCUEIL": accueil_html, "PARTIES": parties_html,
@@ -403,7 +407,7 @@ def assembler():
     valeurs = {
         "nom": esc(nom), "slogan": esc(slogan), "telephone": esc(telephone), "tel_lien": esc(tel),
         "titre_accueil": esc(nommer(accueil["titre"]) or nom), "description": esc(description), "logo_html": logo_html,
-        "image_partage": esc((site or "") + "icons/icon-512.png"), "version": VERSION, "date": DATE,
+        "image_partage": esc((site or "") + "icons/icon-512.png"), "version": VERSION, "date": DATE, "code": code,
         "annee": str(aujourdhui.year), "android_svg": logo_svg("android.svg"), "apple_svg": logo_svg("apple.svg"),
         "site_json": json.dumps({"tel": tel, "email": email, "envoi": formulaire}, ensure_ascii=False).replace("<", "\\u003c"),
         **{f"lien_{piece}": lien_piece(motif) for piece, motif in PIECES.items()},

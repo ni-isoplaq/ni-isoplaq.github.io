@@ -7,6 +7,7 @@
 <meta name="claude:search" content="Site vitrine et application installable d’une entreprise de plâtrerie, d’isolation et de rénovation intérieure. On y lit les prestations, la démarche et les atouts de l’entreprise, on l’appelle ou on lui présente son projet avec un formulaire. Bandeau bleu nuit et jaune, maison dessinée en coupe dont chaque pièce montre un métier.">
 <meta name="description" content="{{description}}">
 <meta name="theme-color" content="#0e1d40">
+<meta name="version-code" content="{{code}}">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -459,6 +460,10 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .retr-d h3{font-size:1.2rem}
 .retr-d p{margin:0}
 .retr-d .suivi-b{justify-content:flex-end}
+.maj-site{position:fixed;inset:auto 12px calc(12px + env(safe-area-inset-bottom)) 12px;margin:0 auto;max-width:520px;display:flex;gap:.8rem;align-items:center;justify-content:space-between;padding:.75rem .9rem .75rem 1.1rem;border:0;border-radius:14px;background:var(--navy);color:#fff;box-shadow:0 10px 30px rgb(3 7 18/.35);z-index:90}
+.maj-site[hidden]{display:none}
+.maj-site p{margin:0;font-weight:600}
+.maj-site .btn{flex:none;min-height:42px;padding:.5rem 1rem}
 
 /* Barre d'appel sur téléphone */
 .bar{display:none}
@@ -841,6 +846,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     <p class="note" id="devis-msg" role="status"></p>
   </div>
 </dialog>
+
+<div class="maj-site" id="maj-site" role="status" hidden><p>Le site vient d’être mis à jour.</p><button class="btn btn-y" type="button" id="maj-site-ok">Recharger la page</button></div>
 
 <dialog class="retr-d" id="retr-d" aria-labelledby="retr-t">
   <div>
@@ -1462,7 +1469,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   if (pageDevis && $("devis-ok")) {
     const ok = $("devis-ok"), msg = $("devis-ok-msg");
     const ceDevis = () => { const s = suivis.find(x => x.reference === enCours.reference); return { s, d: s && s.devis.find(x => x.id === enCours.id) }; };
-    const appelAcceptation = (action, plus) => { const { s, d } = ceDevis(); return appeler(Object.assign({ action, reference: s.reference, email: s.email, id: d.id, maj: d.maj }, plus)); };
+    // formulaire 2 : avec le téléphone et l'adresse ; le programme Google refuse une page plus ancienne, restée ouverte
+    const appelAcceptation = (action, plus) => { const { s, d } = ceDevis(); return appeler(Object.assign({ action, formulaire: 2, reference: s.reference, email: s.email, id: d.id, maj: d.maj }, plus)); };
     $("devis-ok-aller").addEventListener("click", () => {
       ok.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       (!$("devis-ok-1").hidden ? $("devis-ok-accord") : $("devis-ok-chiffres")).focus({ preventScroll: true });
@@ -1581,9 +1589,40 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     if (n >= 6 || !suivis.some(s => acceptee(s) && acceptee(s).tampon === "attente")) return;
     suiviTampon = setTimeout(() => verifier(mesDemandes()).then(suivre).catch(() => {}).finally(() => suivreTampon(n + 1)), n ? 90000 : 60000);
   }
+  /* ---------- Une page restée ouverte pendant une mise à jour du site : elle se recharge au retour ----------
+     (sinon elle garderait l'ancien programme : un ancien formulaire, par exemple). Seulement si rien n'est en cours ;
+     sinon un bandeau propose de recharger. */
+  const CODE_SITE = document.querySelector('meta[name="version-code"]')?.content || "";
+  let cacheeDepuis = 0, verifVersion = Date.now();
+  async function versionEnLigne() {
+    const html = await fetch("./index.html", { cache: "no-cache" }).then(r => r.ok ? r.text() : "");
+    return (/<meta name="version-code" content="([0-9a-f]+)"/.exec(html) || [])[1] || "";
+  }
+  const enCoursDeSaisie = () => !!document.querySelector("dialog[open]") || Object.keys(brouillons).length > 0 ||
+    [...document.querySelectorAll("#form input, #form textarea")].some(e => !["checkbox", "radio", "hidden"].includes(e.type) && !e.disabled && e.value.trim());
+  function proposerRechargement() {
+    const b = $("maj-site");
+    if (!b) return;
+    (document.querySelector("dialog[open]") || document.body).append(b);   // dans la fenêtre ouverte : sinon on ne pourrait pas cliquer
+    b.hidden = false;
+  }
+  document.addEventListener("close", e => { const b = $("maj-site"); if (b && e.target.contains(b)) document.body.append(b); }, true);
+  if ($("maj-site-ok")) $("maj-site-ok").addEventListener("click", () => location.reload());
+  async function verifierVersion() {
+    if (!CODE_SITE || Date.now() - verifVersion < 60000) return;
+    verifVersion = Date.now();
+    try {
+      const enLigne = await versionEnLigne();
+      if (!enLigne || enLigne === CODE_SITE) return;
+      if (enCoursDeSaisie()) proposerRechargement(); else location.reload();
+    } catch (e) {}
+  }
+  setInterval(() => { if (document.visibilityState === "visible") verifierVersion(); }, 30 * 60000);   // une page ouverte longtemps
   // « Mon projet » à jour quand on revient sur le site ou dans l'application (devis arrivé, fin du délai de rétractation)
   let derniereVerif = Date.now();
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { cacheeDepuis = Date.now(); return; }
+    if (cacheeDepuis && Date.now() - cacheeDepuis > 20000) verifierVersion();
     if (document.visibilityState !== "visible" || !SITE.envoi) return;
     afficherSuivi();
     const deja = mesDemandes();

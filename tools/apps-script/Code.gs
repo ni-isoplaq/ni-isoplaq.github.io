@@ -458,6 +458,8 @@ function acceptation_(reference, dem, dossier, tous, d) {
   if (String(d.maj || "") !== dernier.getLastUpdated().toISOString()) return { ok: false, erreur: "Ce devis vient d'être modifié : rechargez la page pour voir sa dernière version avant de l'accepter." };
   const deja = lireAcceptation_(reference);
   if (deja && !deja.retracte && deja.devisId === dernier.getId()) return { ok: true, acceptation: acceptationPublique_(deja) };
+  // une page du site ouverte avant la dernière mise à jour n'a pas les cases téléphone et adresse : la recharger
+  if (d.formulaire !== 2) return { ok: false, recharger: true, erreur: "Le site a été mis à jour pendant que la page était ouverte : rechargez la page (ou fermez et rouvrez l'application), puis recommencez l'acceptation du devis." };
   const cache = CacheService.getScriptCache(), cle = "code:" + reference;
 
   if (d.action === "acceptation-code") {             // 1. le code à 6 chiffres, envoyé à l'adresse e-mail de la demande
