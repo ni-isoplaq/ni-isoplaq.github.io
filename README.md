@@ -45,7 +45,8 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
    | Raison sociale | NI ISOPLAQ |
    | Forme juridique | Société par actions simplifiée à associé unique (SASU), au capital de 3 000 € |
    | Immatriculation | 818 817 843 R.C.S. Toulouse |
-   | SIRET, TVA intracommunautaire, Assurance décennale, Médiateur de la consommation | … (mentions légales) |
+   | TVA intracommunautaire | FR30 818 817 843 |
+   | SIRET, Assurance décennale, Médiateur de la consommation | … (mentions légales) |
    | Directeur de la publication | Aissam Nihou, président |
 
    Une valeur vide n’est pas affichée (les mentions légales vides affichent « À compléter » ; le SIRET n’est montré que
