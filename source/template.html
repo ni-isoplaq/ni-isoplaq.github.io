@@ -443,7 +443,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .devis-ok>div{display:grid;gap:.8rem}
 .devis-ok .note{margin:0}
 .devis-ok .f label{white-space:normal}
-.devis-ok input:not([type]),.devis-ok input[inputmode]{max-width:340px}
+.devis-ok .row-cp{grid-template-columns:minmax(0,8em) minmax(0,1fr)}
+.devis-ok .row2,.devis-ok .row-cp,.devis-ok>div>.f{max-width:620px}
 #devis-ok-chiffres{font:700 1.5rem/1 var(--display);letter-spacing:.3em;max-width:220px}
 .coche{display:flex;gap:.7rem;align-items:flex-start;font-weight:600;cursor:pointer}
 .coche input{flex:none;width:22px;height:22px;margin-top:.1rem;accent-color:#1f8f50}
@@ -794,7 +795,16 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       <h4>Accepter ce devis</h4>
       <div id="devis-ok-1">
         <label class="coche"><input type="checkbox" id="devis-ok-accord"><span>J’ai lu ce devis (<span id="devis-ok-nom"></span>) et je l’accepte : bon pour accord.</span></label>
-        <div class="f"><label for="devis-ok-qui">Vos nom et prénom</label><input id="devis-ok-qui" autocomplete="name" maxlength="120"></div>
+        <div class="row2">
+          <div class="f"><label for="devis-ok-qui">Vos nom et prénom</label><input id="devis-ok-qui" autocomplete="name" maxlength="120"></div>
+          <div class="f"><label for="devis-ok-tel">Téléphone</label><input id="devis-ok-tel" type="tel" autocomplete="tel" inputmode="tel" maxlength="30"></div>
+        </div>
+        <div class="f"><label for="devis-ok-rue">Adresse postale <small>(numéro et rue)</small></label><input id="devis-ok-rue" autocomplete="street-address" maxlength="160" placeholder="12 rue des Lilas"></div>
+        <div class="row-cp">
+          <div class="f"><label for="devis-ok-cp">Code postal</label><input id="devis-ok-cp" inputmode="numeric" autocomplete="postal-code" maxlength="5"></div>
+          <div class="f"><label for="devis-ok-commune">Commune</label><input id="devis-ok-commune" autocomplete="address-level2" maxlength="80"></div>
+        </div>
+        <p class="note">Ces informations figurent sur le tampon « Bon pour accord » de votre devis signé.</p>
         <p class="retr-info">Vous pourrez vous <b>rétracter pendant 14 jours</b> après votre acceptation, sans motif ni frais, avec le bouton « Me rétracter » de « Mon projet ». Les travaux ne commencent pas avant la fin de ce délai, sauf si vous le demandez ici :</p>
         <label class="coche douce"><input type="checkbox" id="devis-ok-avant"><span>Je demande que les travaux commencent avant la fin du délai de rétractation. Si je me rétracte ensuite, je paierai les travaux déjà réalisés.</span></label>
         <div class="suivi-b"><button class="btn btn-y" type="button" id="devis-ok-code" data-stat="devis/code">Recevoir mon code par e-mail</button></div>
@@ -1254,7 +1264,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       const a = acceptee(s);
       if (a) {                                          // devis accepté : devis signé, certificat, rétractation pendant 14 jours
         const nouveau = s.devis[0].id !== a.devisId;
-        return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>` +
+        const tampon = a.tampon === "attente" ? "<span>Votre devis signé, avec le tampon « Bon pour accord », est en préparation : il arrive par e-mail dans quelques minutes.</span>" : "";
+        return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>${tampon}` +
           (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span>Délai de rétractation terminé le ${jourLong(a.fin)}.</span>`) + rq + "</div>" +
           '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Certificat", "btn-o") +
           (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
@@ -1284,7 +1295,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   }
   if (SITE.envoi && $("suivi")) {
     const deja = mesDemandes();
-    if (deja.length) setTimeout(() => verifier(deja).then(suivre).catch(() => {}), 800);
+    if (deja.length) setTimeout(() => verifier(deja).then(t => { suivre(t); suivreTampon(); }).catch(() => {}), 800);
     // « Retrouver mon devis » : avec la référence (e-mail de confirmation) et l'adresse e-mail de la demande
     const ref = $("r-ref"), mail = $("r-email"), msg = $("r-msg");
     const refLien = (new URLSearchParams(location.search).get("ref") || "").toUpperCase();
@@ -1443,6 +1454,10 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     const encours = codeDemande && codeDemande.reference === s.reference && codeDemande.id === dernier.id && Date.now() - codeDemande.quand < 15 * 60000;
     etape(encours ? 2 : 1);
     if (!encours) { $("devis-ok-accord").checked = false; $("devis-ok-chiffres").value = ""; }
+    const c = s.contact || {};
+    [["devis-ok-qui", c.nom], ["devis-ok-tel", c.tel], ["devis-ok-cp", c.cp], ["devis-ok-commune", c.commune]].forEach(([id, v]) => {
+      if (!$(id).value.trim() && v) $(id).value = v;
+    });
   }
   if (pageDevis && $("devis-ok")) {
     const ok = $("devis-ok"), msg = $("devis-ok-msg");
@@ -1455,6 +1470,15 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     async function demanderCode() {
       if (!$("devis-ok-accord").checked) { msg.textContent = "Cochez « J’ai lu ce devis et je l’accepte » pour continuer."; $("devis-ok-accord").focus(); return; }
       if ($("devis-ok-qui").value.trim().length < 2) { msg.textContent = "Indiquez vos nom et prénom."; $("devis-ok-qui").focus(); return; }
+      const manque = [["devis-ok-tel", v => v.replace(/\D/g, "").length >= 9 && v.replace(/\D/g, "").length <= 15, "votre numéro de téléphone"],
+                      ["devis-ok-rue", v => v.length >= 5, "le numéro et la rue de votre adresse"],
+                      ["devis-ok-cp", v => /^\d{5}$/.test(v), "votre code postal (5 chiffres)"],
+                      ["devis-ok-commune", v => v.length >= 2, "votre commune"]].filter(([id, ok]) => !ok($(id).value.trim()));
+      if (manque.length) {
+        msg.textContent = "Indiquez " + manque.map(m => m[2]).join(", ").replace(/, ([^,]*)$/, " et $1") + " : ils figurent sur le tampon de votre devis signé.";
+        $(manque[0][0]).focus();
+        return;
+      }
       const b = $("devis-ok-code"), ici = enCours;
       b.disabled = $("devis-ok-renvoi").disabled = true;
       msg.textContent = "Envoi du code…";
@@ -1484,11 +1508,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       msg.textContent = "Enregistrement de votre acceptation…";
       try {
         const r = await appelAcceptation("acceptation", { code, nom: $("devis-ok-qui").value.trim(), accord: $("devis-ok-accord").checked,
+                                                         tel: $("devis-ok-tel").value.trim(), rue: $("devis-ok-rue").value.trim(),
+                                                         cp: $("devis-ok-cp").value.trim(), commune: $("devis-ok-commune").value.trim(),
                                                          anticipe: $("devis-ok-avant").checked, navigateur: navigator.userAgent });
         if (enCours !== ici) return;
         if (!r.ok) {
           msg.textContent = r.erreur || "L’acceptation n’a pas abouti : réessayez.";
-          if (r.nouveauCode) { codeDemande = null; etape(1); }
+          if (r.nouveauCode || /adresse postale|téléphone/.test(r.erreur || "")) { if (r.nouveauCode) codeDemande = null; etape(1); }
           return;
         }
         accepte(r.acceptation);
@@ -1505,11 +1531,12 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       $("devis-ok-aller").hidden = true;
       ok.querySelector("h4").textContent = "Devis accepté";
       $("devis-ok-3").innerHTML = `<p><b>Devis accepté le ${dateHeure(a.date)}. Merci !</b></p>` +
-        "<p>Le devis accepté et votre certificat d’acceptation vous sont envoyés par e-mail ; ils restent aussi dans « Mon projet ».</p>" +
+        "<p>Dans quelques minutes, vous recevez par e-mail votre devis signé, avec le tampon « Bon pour accord », et votre certificat d’acceptation ; ils restent aussi dans « Mon projet ».</p>" +
         `<p>Vous pouvez vous rétracter jusqu’au <b>${jourLong(a.fin)}</b> inclus, avec le bouton « Me rétracter » de « Mon projet ».</p>` +
         '<div class="suivi-b">' + bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y") + bouton(s, a.certificatId, "certificat", "Voir le certificat", "btn-o") + "</div>";
       etape(3);
       ok.scrollIntoView({ block: "nearest" });
+      suivreTampon();
     }
   }
 
@@ -1546,6 +1573,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         m.textContent = "La rétractation n’a pas abouti : vérifiez votre connexion et réessayez. Vous pouvez aussi nous l’écrire par e-mail.";
       } finally { b.disabled = false; }
     });
+  }
+  // le devis signé (tampon) est prêt une à deux minutes après l'acceptation : « Mon projet » le montre alors
+  let suiviTampon = 0;
+  function suivreTampon(n = 0) {
+    clearTimeout(suiviTampon);
+    if (n >= 6 || !suivis.some(s => acceptee(s) && acceptee(s).tampon === "attente")) return;
+    suiviTampon = setTimeout(() => verifier(mesDemandes()).then(suivre).catch(() => {}).finally(() => suivreTampon(n + 1)), n ? 90000 : 60000);
   }
   // « Mon projet » à jour quand on revient sur le site ou dans l'application (devis arrivé, fin du délai de rétractation)
   let derniereVerif = Date.now();

@@ -155,7 +155,8 @@ Une demande renvoyée deux fois, après une coupure de réseau, n’est enregist
    **Examiner les autorisations** › choisir le compte › **Paramètres avancés** › **Accéder à Demandes du site
    (non sécurisé)** › **Autoriser**. (« Non sécurisé » veut seulement dire que Google n’a pas relu ce petit
    programme personnel.) Le programme demande à lire et ranger les fichiers Drive, remplir le tableau, envoyer des
-   e-mails et lire les Google Docs (les textes des réalisations). Il crée le dossier « Photos de référence » s’il
+   e-mails, lire les Google Docs (les textes des réalisations), lancer des tâches automatiques et se connecter à un
+   service externe (le téléchargement de pdf-lib, pour le tampon des devis signés). Il crée le dossier « Photos de référence » s’il
    n’existe pas encore. Un e-mail « la réception des demandes est prête » arrive dans la boîte.
 4. **Déployer** › **Nouveau déploiement** › roue dentée › **Application Web** :
    *Exécuter en tant que* **Moi**, *Qui peut accéder* **Tout le monde** › **Déployer**.
@@ -216,20 +217,33 @@ envoyé ». 5 envois de remarques par heure au plus pour une demande, 3 000 cara
 
 Sous la **dernière version** du devis, le client trouve « Accepter ce devis » (aussi un bouton en bas de la page) :
 
-1. il coche « J’ai lu ce devis et je l’accepte : bon pour accord », écrit ses nom et prénom, et peut demander que les
-   travaux commencent avant la fin du délai de rétractation ;
+1. il coche « J’ai lu ce devis et je l’accepte : bon pour accord », écrit ses nom et prénom, son téléphone et son
+   adresse postale (pré-remplis avec ceux de la demande, sauf la rue), et peut demander que les travaux commencent
+   avant la fin du délai de rétractation ;
 2. il reçoit un **code à 6 chiffres** à l’adresse e-mail de sa demande (valable 15 minutes, 5 essais, 5 codes par
    heure au plus) et le saisit : c’est la preuve que c’est bien lui.
 
 Le programme Google, alors :
 
-- range dans le dossier de la demande une **copie figée** du devis accepté (« Accepté - Devis… ») et un
-  **« Certificat d’acceptation »** en PDF : document accepté et son **empreinte SHA-256** (la moindre modification du
-  document donnerait une autre empreinte), nom saisi, adresse e-mail vérifiée par le code, date et heure, choix sur le
-  début des travaux, fin du délai de rétractation, navigateur du client ;
-- envoie les deux **par e-mail au client** (avec l’information sur la rétractation et le formulaire de rétractation)
-  **et à Ni Isoplaq** ;
-- passe le statut à « Devis accepté » et remplit la colonne « Acceptation » (date, fin du délai, lien du certificat).
+- range dans le dossier de la demande une **copie exacte** du devis présenté (« Accepté (copie exacte) - Devis… ») et
+  un **« Certificat d’acceptation »** en PDF : document accepté et son **empreinte SHA-256** (la moindre modification
+  du document donnerait une autre empreinte), nom, téléphone et adresse saisis, adresse e-mail vérifiée par le code,
+  date et heure, choix sur le début des travaux, fin du délai de rétractation, navigateur du client ;
+- passe le statut à « Devis accepté » et remplit la colonne « Acceptation » (date, fin du délai, lien du certificat) ;
+- environ une minute après (tâche « tamponnerDevis »), établit le **devis signé** (« Accepté - Devis… ») : sur sa
+  dernière page, en bas à droite, un **tampon « BON POUR ACCORD »** (date et heure de l’acceptation, nom et prénom,
+  e-mail, téléphone, adresse postale et, à la fin, la date limite de rétractation), et une page **« Acceptation du
+  devis »** ajoutée à la fin (mêmes informations, droit de rétractation et façon de l’exercer, empreinte du devis
+  présenté) ;
+- envoie le devis signé et le certificat **par e-mail au client** (avec l’information sur la rétractation et le
+  formulaire de rétractation, pré-rempli avec son nom et son adresse) **et à Ni Isoplaq**.
+
+Le tampon est fait avec [pdf-lib](https://pdf-lib.js.org) (bibliothèque libre, licence MIT), téléchargée à chaque fois
+et exécutée seulement si son empreinte est la bonne (`PDFLIB_SHA256`). Un devis en PDF, ou en photo (JPEG, PNG), reçoit
+le tampon ; un devis dans un autre format (Word…), un PDF protégé par mot de passe, ou pdf-lib indisponible deux fois
+de suite (nouvel essai 10 minutes plus tard, avec « prevenirDevis ») : le devis est envoyé tel qu’il a été présenté, et
+l’e-mail à Ni Isoplaq le signale. Pour que le tampon ne cache rien, laisser un peu de place en bas à droite de la
+dernière page du devis (par exemple la case « Bon pour accord » habituelle).
 
 Dans « Mon projet », le client voit « Devis accepté le … », son **devis signé**, son **certificat** et le bouton
 **« Me rétracter »**, affiché jusqu’au dernier jour du délai inclus, puis retiré. Le délai : 14 jours, le jour de
@@ -241,8 +255,6 @@ réception prévient le client tout de suite.
 
 À faire et à vérifier :
 
-- mettre l’adresse postale de l’entreprise dans `ADRESSE`, en haut du programme Google (elle figure sur le
-  formulaire de rétractation) ;
 - le devis lui-même doit porter les mentions obligatoires (SIRET, assurance décennale : assureur et zone couverte,
   détail et prix HT/TTC, TVA, durée de validité, conditions de paiement, médiateur de la consommation) et l’information
   sur le droit de rétractation ;

@@ -32,11 +32,15 @@
  * « Remarques du client ». Un nouveau devis déposé ensuite est envoyé au client comme « nouvelle version », et le
  * statut revient à « Devis envoyé ».
  *
- * Acceptation : le client accepte la dernière version de son devis sur le site (case « bon pour accord », son nom, et un
- * code à 6 chiffres reçu à l'adresse e-mail de la demande). Le programme garde une copie figée du devis (« Accepté -
- * Devis… »), son empreinte SHA-256 et un « Certificat d'acceptation » en PDF dans le dossier de la demande, les envoie
- * par e-mail au client et à l'entreprise ; le statut passe à « Devis accepté » et la colonne « Acceptation » reçoit le
- * lien du certificat. Rétractation : 14 jours (le jour de l'acceptation ne compte pas, prolongé au premier jour ouvrable
+ * Acceptation : le client accepte la dernière version de son devis sur le site (case « bon pour accord », ses nom,
+ * téléphone et adresse postale, et un code à 6 chiffres reçu à l'adresse e-mail de la demande). Le programme garde une
+ * copie exacte du devis présenté (« Accepté (copie exacte) - Devis… »), son empreinte SHA-256 et un « Certificat
+ * d'acceptation » en PDF dans le dossier de la demande ; le statut passe à « Devis accepté » et la colonne « Acceptation »
+ * reçoit le lien du certificat. Une minute plus tard, la tâche « tamponnerDevis » établit le devis signé (« Accepté -
+ * Devis… ») : un tampon « BON POUR ACCORD » sur sa dernière page (date et heure, nom, e-mail, téléphone, adresse, fin du
+ * délai de rétractation) et une page « Acceptation du devis » à la fin. Elle l'envoie par e-mail, avec le certificat, au
+ * client et à l'entreprise. Le tampon utilise la bibliothèque libre pdf-lib, téléchargée à chaque fois et vérifiée par son
+ * empreinte (PDFLIB_SHA256) : si elle manque, ou si le devis n'est pas un PDF ou une image, le devis est envoyé sans tampon. Rétractation : 14 jours (le jour de l'acceptation ne compte pas, prolongé au premier jour ouvrable
  * s'il finit un samedi, un dimanche ou un jour férié), avec le bouton « Me rétracter » du site : accusé de réception
  * en PDF et par e-mail, statut « Rétractation ».
  */
@@ -57,6 +61,9 @@ const FORME_REFERENCE = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
 const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté", "Rétractation", "Travaux en cours", "Terminé", "Sans suite"];
 const ADRESSE = "3 rue Joachim du Bellay, 31100 Toulouse";   // adresse postale : elle figure sur le formulaire de rétractation
 const IDENTITE = "NI ISOPLAQ · SASU au capital de 3 000 € · 818 817 843 R.C.S. Toulouse · " + ADRESSE;  // en tête des certificats
+// pdf-lib 1.17.1 (licence MIT), pour le tampon du devis signé : rien n'est exécuté si l'empreinte du fichier téléchargé n'est pas celle-ci
+const PDFLIB_URLS = ["https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js", "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"];
+const PDFLIB_SHA256 = "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f";
 const MAX_REMARQUE = 3000;                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
@@ -113,6 +120,12 @@ function installer() {
   Logger.log("Photos des réalisations : " + photos.getUrl() + " (" + realisations_().realisations.length + " réalisation(s) trouvée(s))");
   Logger.log("Un e-mail de confirmation a été envoyé à " + DESTINATAIRE + ".");
   Logger.log("Prévenir les clients de leur devis : toutes les 10 minutes" + (ALERTE_DEVIS ? "." : " (désactivé : ALERTE_DEVIS = false)."));
+  try {
+    chargerPdfLib_();
+    Logger.log("Tampon « Bon pour accord » des devis acceptés : prêt (pdf-lib téléchargée et vérifiée).");
+  } catch (err) {
+    Logger.log("Tampon des devis acceptés : " + err.message + ". Les devis acceptés seront envoyés sans tampon.");
+  }
 }
 
 /* ---------- Lectures du robot du site : la liste des réalisations, puis chaque photo ---------- */
@@ -342,7 +355,8 @@ function actionDevis_(d) {
       const remarque = PropertiesService.getScriptProperties().getProperty("remarque:" + reference);
       return { reference: reference, date: dem.date, devis: devis,
                remarque: remarque && devis.length && remarque > devis[0].maj ? remarque : "",
-               acceptation: acceptationPublique_(lireAcceptation_(reference)) };
+               acceptation: acceptationPublique_(lireAcceptation_(reference)),
+               contact: devis.length ? { nom: dem.nom, tel: dem.tel, cp: dem.cp, commune: dem.commune } : null };   // pour pré-remplir l'acceptation
     }) };
   }
   const reference = texte_(d.reference, 20).toUpperCase();
@@ -437,7 +451,7 @@ function remarque_(reference, dem, fichier, dossier, texte) {
   return { ok: true, date: maintenant.toISOString() };
 }
 
-/* ---------- Acceptation du devis : case « bon pour accord », nom, code reçu par e-mail ; copie figée et certificat ---------- */
+/* ---------- Acceptation du devis : case « bon pour accord », nom, téléphone, adresse, code reçu par e-mail ; copie et certificat ---------- */
 function acceptation_(reference, dem, dossier, tous, d) {
   const dernier = tous[0], reglages = PropertiesService.getScriptProperties();
   if (!dernier || dernier.getId() !== String(d.id || "")) return { ok: false, erreur: "Ce devis a été remplacé par une nouvelle version : rechargez la page pour la voir avant de l'accepter." };
@@ -475,6 +489,11 @@ function acceptation_(reference, dem, dossier, tous, d) {
   }
   const nom = texte_(d.nom, 120).replace(/\s+/g, " ");
   if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Cochez « J'accepte ce devis » et indiquez vos nom et prénom." };
+  const tel = texte_(d.tel, 30).replace(/\s+/g, " "), rue = texte_(d.rue, 160).replace(/\s+/g, " ");
+  const cp = texte_(d.cp, 10).replace(/\s+/g, ""), commune = texte_(d.commune, 80).replace(/\s+/g, " ");
+  const chiffres = tel.replace(/\D/g, "").length;
+  if (chiffres < 9 || chiffres > 15) return { ok: false, erreur: "Indiquez votre numéro de téléphone." };
+  if (rue.length < 5 || !/^\d{5}$/.test(cp) || commune.length < 2) return { ok: false, erreur: "Indiquez votre adresse postale complète : numéro et rue, code postal (5 chiffres) et commune." };
   cache.remove(cle);
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
@@ -487,40 +506,25 @@ function acceptation_(reference, dem, dossier, tous, d) {
     const a = {
       id: Utilities.getUuid(), date: maintenant.toISOString(), devisId: dernier.getId(), devisNom: dernier.getName(),
       empreinte: hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, octets)), taille: octets.length,
-      nom: nom, email: dem.email, codeEnvoye: attendu.envoye, anticipe: d.anticipe === true,
-      fin: finRetractation_(maintenant), navigateur: texte_(d.navigateur, 300)
+      nom: nom, email: dem.email, tel: tel, adresse: rue + ", " + cp + " " + commune, nomDemande: dem.nom,
+      codeEnvoye: attendu.envoye, anticipe: d.anticipe === true, fin: finRetractation_(maintenant), navigateur: texte_(d.navigateur, 300),
+      dossierId: dossier.getId(), tampon: "attente"
     };
-    // la copie figée : le document exact accepté (son nom ne commence pas par « Devis » : ce n'est pas un nouveau devis)
-    const copie = dossier.createFile(Utilities.newBlob(octets, doc.getContentType(), "Accepté - " + dernier.getName().replace(/\.[A-Za-z0-9]{2,5}$/, "") + extension));
-    copie.setDescription("Devis accepté le " + quand_(maintenant) + " par " + nom + " (" + dem.email + "). Empreinte SHA-256 : " + a.empreinte);
-    a.copieId = copie.getId();
+    // la copie exacte du devis présenté (son nom ne commence pas par « Devis » : ce n'est pas un nouveau devis) ;
+    // le devis signé, avec le tampon, est établi juste après par tamponnerDevis, à partir de cette copie
+    const copie = dossier.createFile(Utilities.newBlob(octets, doc.getContentType(), "Accepté (copie exacte) - " + dernier.getName().replace(/\.[A-Za-z0-9]{2,5}$/, "") + extension));
+    copie.setDescription("Devis présenté et accepté le " + quand_(maintenant) + " par " + nom + " (" + dem.email + "), sans tampon. Empreinte SHA-256 : " + a.empreinte);
+    a.originalId = a.copieId = copie.getId();
     const certificat = dossier.createFile(pdf_("Certificat d'acceptation - " + reference + ".pdf", certificatHtml_(reference, a)));
     a.certificatId = certificat.getId();
     reglages.setProperty("acceptation:" + reference, JSON.stringify(a));
-    const pieces = [copie.getBlob(), certificat.getBlob()];
-    envoyer_({
-      to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
-      subject: NOM + " · devis accepté (demande " + reference + ")",
-      body: ["Bonjour " + dem.nom + ",", "",
-             "Nous avons bien reçu votre acceptation du devis « " + a.devisNom + " », le " + quand_(maintenant) + " (demande " + reference + ").",
-             "Vous trouverez en pièces jointes le devis accepté et le certificat d'acceptation. Ils restent aussi sur notre site, rubrique « Mon projet » :",
-             SITE + "?ref=" + reference + "#contact", "",
-             "Droit de rétractation : vous pouvez vous rétracter, sans motif ni frais, jusqu'au " + jourLong_(a.fin) + " inclus :",
-             "avec le bouton « Me rétracter » de « Mon projet », ou en nous envoyant une déclaration claire par e-mail (" + DESTINATAIRE + "), par exemple avec le formulaire ci-dessous.",
-             a.anticipe ? "Vous avez demandé que les travaux commencent avant la fin de ce délai : si vous vous rétractez ensuite, les travaux déjà réalisés resteront à payer."
-                        : "Les travaux ne commenceront pas avant la fin de ce délai.",
-             "", formulaireRetractation_(reference, a), "", "À bientôt,", NOM].join("\n")
-    });
-    envoyer_({
-      to: DESTINATAIRE, replyTo: dem.email, name: NOM + " · site", attachments: pieces,
-      subject: reference + " · Devis accepté par " + dem.nom,
-      body: [dem.nom + " a accepté le devis « " + a.devisNom + " », le " + quand_(maintenant) + " (demande " + reference + ").",
-             "Nom indiqué : " + nom + " · adresse e-mail vérifiée par code : " + dem.email, "",
-             "Rétractation possible jusqu'au " + jourLong_(a.fin) + " inclus.",
-             a.anticipe ? "Le client DEMANDE que les travaux commencent avant la fin du délai de rétractation."
-                        : "Le client n'a pas demandé de début anticipé : pas de travaux avant la fin du délai de rétractation.",
-             "", "Le devis accepté (copie figée) et le certificat sont joints, et rangés dans le dossier de la demande :", dossier.getUrl()].join("\n")
-    });
+    try {                                             // dans une minute environ ; sinon, au plus tard avec prevenirDevis (10 minutes)
+      if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === "tamponnerDevis")) {
+        ScriptApp.newTrigger("tamponnerDevis").timeBased().after(15 * 1000).create();
+      }
+    } catch (err) {
+      console.error("Tâche tamponnerDevis : " + err);
+    }
     majTableau_(reference, "Devis accepté", s => STATUTS.indexOf(s) < STATUTS.indexOf("Devis accepté") || s === "Rétractation",
                 "Accepté le " + quand_(maintenant) + " · rétractation jusqu'au " + Utilities.formatDate(new Date(a.fin + "T12:00:00Z"), "UTC", "dd/MM/yyyy"), certificat.getUrl());
     console.log("Devis " + a.devisNom + " accepté (" + reference + ")");
@@ -578,7 +582,8 @@ function lireAcceptation_(reference) {
 }
 function acceptationPublique_(a) {                  // ce que le site montre au client
   return a ? { date: a.date, devisId: a.devisId, devisNom: a.devisNom, copieId: a.copieId, certificatId: a.certificatId, fin: a.fin,
-               anticipe: !!a.anticipe, retracte: a.retracte || "", retractationId: a.retractationId || "" } : null;
+               anticipe: !!a.anticipe, retracte: a.retracte || "", retractationId: a.retractationId || "",
+               tampon: a.tampon === "attente" || a.tampon === "en cours" ? "attente" : "" } : null;
 }
 function majTableau_(reference, statut, changer, texte, lien) {   // statut et colonne « Acceptation » de la demande
   try {
@@ -630,7 +635,7 @@ function formulaireRetractation_(reference, a) {     // le modèle de l'annexe �
           "À l'attention de " + NOM + (ADRESSE ? ", " + ADRESSE : "") + ", " + DESTINATAIRE + " :",
           "Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :",
           "- devis « " + a.devisNom + " », demande " + reference + ", accepté le " + Utilities.formatDate(new Date(a.date), "Europe/Paris", "dd/MM/yyyy"),
-          "- nom du consommateur :", "- adresse du consommateur :",
+          "- nom du consommateur : " + (a.nom || ""), "- adresse du consommateur : " + (a.adresse || ""),
           "- signature du consommateur (seulement pour un formulaire envoyé sur papier) :", "- date :"].join("\n");
 }
 function pageHtml_(titre, lignes, pied) {
@@ -646,10 +651,12 @@ function certificatHtml_(reference, a) {
   const le = new Date(a.date);
   return pageHtml_("Certificat d'acceptation de devis", [
     ["Demande", reference],
-    ["Document accepté", a.devisNom + " (" + a.taille + " octets)"],
-    ["Empreinte SHA-256 du document", a.empreinte, "m"],
+    ["Document présenté et accepté", a.devisNom + " (" + a.taille + " octets)"],
+    ["Empreinte SHA-256 du document présenté", a.empreinte, "m"],
     ["Déclaration du client", "J'ai lu ce devis et je l'accepte : bon pour accord."],
     ["Nom indiqué par le client", a.nom],
+    ["Téléphone indiqué", a.tel || "non demandé"],
+    ["Adresse postale indiquée", a.adresse || "non demandée"],
     ["Adresse e-mail vérifiée", a.email + "\nvérifiée par un code à usage unique envoyé à cette adresse le " + quand_(new Date(a.codeEnvoye)) + " et saisi sur le site"],
     ["Date et heure de l'acceptation", Utilities.formatDate(le, "Europe/Paris", "dd/MM/yyyy 'à' HH:mm:ss") + " (heure de Paris)\n" + a.date + " (UTC)"],
     ["Début des travaux avant la fin du délai de rétractation", a.anticipe ? "Demandé par le client : « Je demande que les travaux commencent avant la fin du délai de rétractation. Si je me rétracte ensuite, je paierai les travaux déjà réalisés. »" : "Non demandé"],
@@ -657,7 +664,8 @@ function certificatHtml_(reference, a) {
     ["Navigateur du client", a.navigateur || "non communiqué", "m"],
     ["Identifiant de l'acceptation", a.id, "m"]
   ], "Certificat établi automatiquement par le site de " + NOM + " au moment de l'acceptation ; il a été envoyé par e-mail au client et à " + NOM +
-     ". L'empreinte SHA-256 identifie le document accepté : la moindre modification du document donnerait une autre empreinte.");
+     ". L'empreinte SHA-256 identifie le document présenté et accepté : la moindre modification du document donnerait une autre empreinte. " +
+     "Le devis signé (avec le tampon « Bon pour accord » et une page « Acceptation du devis ») est établi à partir de ce document.");
 }
 function retractationHtml_(reference, a) {
   return pageHtml_("Accusé de réception de rétractation", [
@@ -665,15 +673,266 @@ function retractationHtml_(reference, a) {
     ["Devis concerné", a.devisNom + "\naccepté le " + quand_(new Date(a.date))],
     ["Empreinte SHA-256 du devis accepté", a.empreinte, "m"],
     ["Rétractation reçue le", Utilities.formatDate(new Date(a.retracte), "Europe/Paris", "dd/MM/yyyy 'à' HH:mm:ss") + " (heure de Paris), avec le bouton « Me rétracter » du site"],
-    ["Client", a.nom + " · " + a.email],
+    ["Client", [a.nom, a.email, a.tel, a.adresse].filter(Boolean).join("\n")],
     ["Motif", a.motif || "Aucun (il n'est pas obligatoire)"],
     ["Conséquence", "L'acceptation du devis est annulée. Un paiement déjà versé est remboursé au plus tard 14 jours après la rétractation." +
                     (a.anticipe ? " Le client avait demandé un début des travaux avant la fin du délai : les travaux déjà réalisés restent dus, en proportion du devis." : "")]
   ], "Accusé de réception établi automatiquement par le site de " + NOM + " et envoyé par e-mail au client et à " + NOM + ".");
 }
 
+/* ---------- Le devis signé : tampon « BON POUR ACCORD » et page « Acceptation du devis », puis les e-mails ----------
+   pdf-lib travaille avec des promesses, qu'une réponse au site ne peut pas attendre : le tampon est fait par une tâche
+   à part, lancée une minute après l'acceptation (et reprise par prevenirDevis si elle n'a pas pu se faire). */
+async function tamponnerDevis() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === "tamponnerDevis") ScriptApp.deleteTrigger(t); });
+  await tamponnerEnAttente_();
+}
+async function tamponnerEnAttente_() {
+  const cles = PropertiesService.getScriptProperties().getKeys().filter(k => k.indexOf("acceptation:") === 0);
+  let PDFLib = null, faits = 0;
+  for (const cle of cles) {
+    if (faits >= 5) break;                                  // le reste à la prochaine fois : une tâche Google dure 6 minutes au plus
+    const reference = cle.slice("acceptation:".length);
+    const a = reserverTampon_(reference);
+    if (!a) continue;
+    faits++;
+    let fichier = null, erreur = "", definitif = a.tamponEssais >= 3;
+    try {
+      if (definitif) throw new Error("trois essais sans succès");
+      PDFLib = PDFLib || chargerPdfLib_();
+      fichier = await tamponner_(PDFLib, reference, a);
+    } catch (err) {
+      erreur = String(err && err.message || err);
+      definitif = definitif || !!(err && err.definitif) || a.tamponEssais >= 2;   // un document illisible : inutile de réessayer
+      console.error("Tampon " + reference + " : " + erreur);
+    }
+    finirTampon_(reference, a, fichier, erreur, definitif);
+  }
+}
+function reserverTampon_(reference) {                // une acceptation dont le tampon attend : elle est prise, sous verrou
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(20000)) return null;
+  try {
+    const a = lireAcceptation_(reference);
+    if (!a || !(a.tampon === "attente" || (a.tampon === "en cours" && Date.now() - new Date(a.tamponDepuis) > 15 * 60000))) return null;
+    a.tampon = "en cours";
+    a.tamponDepuis = new Date().toISOString();
+    a.tamponEssais = (a.tamponEssais || 0) + 1;
+    PropertiesService.getScriptProperties().setProperty("acceptation:" + reference, JSON.stringify(a));
+    return a;
+  } finally {
+    verrou.releaseLock();
+  }
+}
+async function tamponner_(PDFLib, reference, a) {     // le devis signé, rangé à côté de la copie exacte ; renvoie le fichier Drive
+  const original = DriveApp.getFileById(a.originalId), blob = original.getBlob();
+  if (original.getSize() > 15 * 1024 * 1024) throw Object.assign(new Error("devis trop lourd pour le tampon"), { definitif: true });
+  const date = new Date(a.date);
+  const sortie = await tamponPdf_(PDFLib, new Uint8Array(blob.getBytes()), blob.getContentType(), {
+    reference: reference, devisNom: a.devisNom, quand: quand_(date), nom: a.nom, email: a.email, tel: a.tel, adresse: a.adresse,
+    fin: Utilities.formatDate(new Date(a.fin + "T12:00:00Z"), "UTC", "dd/MM/yyyy"), finLong: jourLong_(a.fin), anticipe: a.anticipe,
+    empreinte: a.empreinte, id: a.id, entreprise: IDENTITE, site: SITE.replace(/^https:\/\//, "").replace(/\/$/, ""),
+    contact: DESTINATAIRE + " · " + TELEPHONE, emailEntreprise: DESTINATAIRE, adresseEntreprise: ADRESSE
+  }).catch(err => { throw Object.assign(new Error("devis illisible pour le tampon (" + (err && err.message || err) + ")"), { definitif: true }); });
+  const octets = Array.from(new Int8Array(sortie.buffer, sortie.byteOffset, sortie.byteLength));
+  const nom = "Accepté - " + a.devisNom.replace(/\.[A-Za-z0-9]{2,5}$/, "") + ".pdf";
+  const signe = DriveApp.getFolderById(a.dossierId).createFile(Utilities.newBlob(octets, MimeType.PDF, nom));
+  signe.setDescription("Devis signé : accepté le " + quand_(date) + " par " + a.nom + " (" + a.email + "), avec le tampon « Bon pour accord ». " +
+                       "Empreinte SHA-256 du devis présenté, avant le tampon : " + a.empreinte);
+  return signe;
+}
+function finirTampon_(reference, a, fichier, erreur, definitif) {
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  let encore;
+  try {
+    encore = lireAcceptation_(reference);
+    if (!encore || encore.id !== a.id) return;           // une autre acceptation l'a remplacée entre-temps
+    if (fichier) { encore.copieId = fichier.getId(); encore.tampon = "fait"; }
+    else encore.tampon = definitif ? "sans" : "attente";    // pdf-lib indisponible un moment : nouvel essai avec prevenirDevis
+    if (erreur) encore.tamponErreur = erreur.slice(0, 300);
+    const aEnvoyer = encore.tampon !== "attente" && !encore.envoye && !encore.retracte;
+    if (aEnvoyer) encore.envoye = new Date().toISOString();
+    PropertiesService.getScriptProperties().setProperty("acceptation:" + reference, JSON.stringify(encore));
+    if (!aEnvoyer) return;
+  } finally {
+    verrou.releaseLock();
+  }
+  envoyerAcceptation_(reference, encore);
+}
+function envoyerAcceptation_(reference, a) {          // au client et à l'entreprise : le devis signé et le certificat
+  const date = new Date(a.date), dossier = trouver_(() => DriveApp.getFolderById(a.dossierId));
+  const pieces = [DriveApp.getFileById(a.copieId).getBlob(), DriveApp.getFileById(a.certificatId).getBlob()];
+  const sansTampon = a.tampon !== "fait";
+  envoyer_({
+    to: a.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
+    subject: NOM + " · devis accepté (demande " + reference + ")",
+    body: ["Bonjour " + (a.nomDemande || a.nom) + ",", "",
+           "Nous avons bien reçu votre acceptation du devis « " + a.devisNom + " », le " + quand_(date) + " (demande " + reference + ").",
+           "Vous trouverez en pièces jointes le devis " + (sansTampon ? "accepté" : "signé, avec le tampon « Bon pour accord »") +
+           ", et le certificat d'acceptation. Ils restent aussi sur notre site, rubrique « Mon projet » :",
+           SITE + "?ref=" + reference + "#contact", "",
+           "Droit de rétractation : vous pouvez vous rétracter, sans motif ni frais, jusqu'au " + jourLong_(a.fin) + " inclus :",
+           "avec le bouton « Me rétracter » de « Mon projet », ou en nous envoyant une déclaration claire par e-mail (" + DESTINATAIRE + ") ou par courrier, par exemple avec le formulaire ci-dessous.",
+           a.anticipe ? "Vous avez demandé que les travaux commencent avant la fin de ce délai : si vous vous rétractez ensuite, les travaux déjà réalisés resteront à payer."
+                      : "Les travaux ne commenceront pas avant la fin de ce délai.",
+           "", formulaireRetractation_(reference, a), "", "À bientôt,", NOM].join("\n")
+  });
+  envoyer_({
+    to: DESTINATAIRE, replyTo: a.email, name: NOM + " · site", attachments: pieces,
+    subject: reference + " · Devis accepté par " + (a.nomDemande || a.nom),
+    body: [(a.nomDemande || a.nom) + " a accepté le devis « " + a.devisNom + " », le " + quand_(date) + " (demande " + reference + ").",
+           "Nom indiqué : " + a.nom + " · adresse e-mail vérifiée par code : " + a.email,
+           "Téléphone : " + (a.tel || "-") + " · adresse postale : " + (a.adresse || "-"), "",
+           "Rétractation possible jusqu'au " + jourLong_(a.fin) + " inclus.",
+           a.anticipe ? "Le client DEMANDE que les travaux commencent avant la fin du délai de rétractation."
+                      : "Le client n'a pas demandé de début anticipé : pas de travaux avant la fin du délai de rétractation.", "",
+           sansTampon ? "Le tampon n'a pas pu être ajouté (" + (a.tamponErreur || "raison inconnue") + ") : le devis accepté est joint tel qu'il a été présenté."
+                      : "Le devis signé (avec le tampon « Bon pour accord ») et le certificat sont joints. Ils sont rangés, avec la copie exacte du devis présenté, dans le dossier de la demande :",
+           dossier ? dossier.getUrl() : ""].join("\n")
+  });
+  console.log("Devis " + a.devisNom + " accepté (" + reference + ") : e-mails envoyés" + (sansTampon ? ", sans tampon" : ", avec le tampon"));
+}
+function chargerPdfLib_() {                           // pdf-lib, téléchargée puis vérifiée par son empreinte avant d'être exécutée
+  if (globalThis.PDFLib) return globalThis.PDFLib;
+  if (typeof globalThis.setTimeout !== "function") globalThis.setTimeout = f => { f(); return 0; };   // pdf-lib en a besoin ; Google ne l'a pas
+  let raison = "";
+  for (const url of PDFLIB_URLS) {
+    try {
+      const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+      if (r.getResponseCode() !== 200) { raison = "réponse " + r.getResponseCode(); continue; }
+      if (hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, r.getContent())) !== PDFLIB_SHA256) { raison = "empreinte inattendue"; continue; }
+      (0, eval)(r.getContentText("UTF-8"));
+      if (globalThis.PDFLib) return globalThis.PDFLib;
+    } catch (err) {
+      raison = String(err && err.message || err);
+    }
+  }
+  throw new Error("pdf-lib indisponible (" + raison + ")");
+}
+// Le dessin du tampon et de la page « Acceptation du devis » : seulement pdf-lib et du JavaScript, rien de propre à Google.
+async function tamponPdf_(PDFLib, octets, type, t) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  let doc;
+  if (/^image\/(jpeg|png)$/.test(type)) {                  // un devis en photo : une page à sa taille
+    doc = await PDFDocument.create();
+    const image = type === "image/png" ? await doc.embedPng(octets) : await doc.embedJpg(octets);
+    const echelle = Math.min(1, 595.28 / image.width, 841.89 / image.height);
+    const page = doc.addPage([image.width * echelle, image.height * echelle]);
+    page.drawImage(image, { x: 0, y: 0, width: image.width * echelle, height: image.height * echelle });
+  } else {
+    doc = await PDFDocument.load(octets, { ignoreEncryption: true, updateMetadata: false });
+    if (doc.isEncrypted) throw new Error("PDF protégé : le tampon ne peut pas y être ajouté");
+  }
+  const police = await doc.embedFont(StandardFonts.Helvetica), gras = await doc.embedFont(StandardFonts.HelveticaBold);
+  const encre = rgb(0.1, 0.27, 0.62), noir = rgb(0.1, 0.1, 0.12), gris = rgb(0.38, 0.4, 0.45);
+  const propre = s => String(s == null ? "" : s).replace(/[\u2028\u2029\r\n\t]+/g, " ")
+    .replace(/[^\x20-\x7E\xA0-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, "?");        // ce que les polices standard savent écrire
+  const largeur = (s, f, z) => f.widthOfTextAtSize(propre(s), z);
+  const couper = (s, f, z, max) => {                           // un texte en lignes de largeur max
+    const lignes = [];
+    for (const para of String(s).split("\n")) {
+      let ligne = "";
+      for (const mot of para.split(/\s+/)) {
+        const essai = ligne ? ligne + " " + mot : mot;
+        if (largeur(essai, f, z) <= max || !ligne) ligne = essai; else { lignes.push(ligne); ligne = mot; }
+      }
+      lignes.push(ligne);
+    }
+    return lignes;
+  };
+  const raccourcir = (s, f, z, max) => { s = propre(s); while (s.length > 3 && largeur(s, f, z) > max) s = s.slice(0, -2) + "…"; return s.replace(/……$/, "…"); };
+
+  // 1. le tampon, en bas à droite de la dernière page du devis
+  const lignesTampon = [
+    [gras, 12, "BON POUR ACCORD"],
+    [police, 8, "Accepté en ligne le " + t.quand],
+    [gras, 8.5, t.nom],
+    [police, 8, t.email + " · " + t.tel],
+    [police, 8, t.adresse],
+    [gras, 8, "Rétractation possible jusqu'au " + t.fin + " inclus"],
+    [police, 6.5, "Réf. " + t.reference + " · e-mail vérifié par code"]
+  ];
+  const pages = doc.getPages(), derniere = pages[pages.length - 1];
+  const cadre = derniere.getCropBox(), angle = ((derniere.getRotation().angle % 360) + 360) % 360;
+  function tampon(page, x, y, maxi) {                       // x, y : coin en bas à gauche ; renvoie la hauteur
+    const marge = 9, interligne = 1.32;
+    const l = Math.min(maxi, Math.max(...lignesTampon.map(([f, z, s]) => largeur(s, f, z))) + 2 * marge);
+    const h = lignesTampon.reduce((a, [, z]) => a + z * interligne, 0) + 2 * marge - 2;
+    page.drawRectangle({ x, y, width: l, height: h, color: rgb(1, 1, 1), opacity: 0.82 });      // lisible sur un fond chargé
+    page.drawRectangle({ x, y, width: l, height: h, color: encre, opacity: 0.06, borderColor: encre, borderWidth: 1.6, borderOpacity: 0.9 });
+    page.drawRectangle({ x: x + 3, y: y + 3, width: l - 6, height: h - 6, borderColor: encre, borderWidth: 0.5, borderOpacity: 0.9 });
+    let yy = y + h - marge - lignesTampon[0][1] + 1;
+    lignesTampon.forEach(([f, z, s], i) => {
+      const texte = raccourcir(s, f, z, l - 2 * marge);
+      page.drawText(texte, { x: x + (l - largeur(texte, f, z)) / 2, y: yy, size: z, font: f, color: encre, opacity: 0.95 });
+      if (i + 1 < lignesTampon.length) yy -= lignesTampon[i + 1][1] * interligne + (i === 0 ? 2 : 0);
+    });
+    return { l, h };
+  }
+  if (angle === 0) {                                          // page tournée : le tampon irait de travers, seule la page d'acceptation est ajoutée
+    const maxi = Math.min(300, cadre.width - 40);
+    const essai = Math.min(maxi, Math.max(...lignesTampon.map(([f, z, s]) => largeur(s, f, z))) + 18);
+    tampon(derniere, cadre.x + cadre.width - essai - 28, cadre.y + 56, maxi);   // au-dessus du pied de page
+  }
+
+  // 2. la page « Acceptation du devis », à la fin
+  const P = doc.addPage([595.28, 841.89]), G = 56, L = 595.28 - 2 * G;
+  let y = 841.89 - 64;
+  const ecrire = (s, f, z, c, options = {}) => {
+    for (const ligne of couper(propre(s), f, z, options.max || L)) {
+      P.drawText(ligne, { x: (options.x || G), y, size: z, font: f, color: c || noir });
+      y -= z * 1.4;
+    }
+  };
+  ecrire("ACCEPTATION DU DEVIS", gras, 18, encre);
+  y -= 2;
+  ecrire(t.entreprise, police, 8.5, gris);
+  ecrire(t.site + " · " + t.contact, police, 8.5, gris);
+  y -= 14;
+  const haut = y;
+  const { h } = tampon(P, G + L - 250, haut - 112, 250);      // le tampon, en haut à droite
+  const rangees = [
+    ["Devis", t.devisNom], ["Demande", t.reference], ["Accepté le", t.quand + " (heure de Paris)"],
+    ["Par", t.nom], ["E-mail", t.email + " (vérifié par un code envoyé à cette adresse)"], ["Téléphone", t.tel], ["Adresse", t.adresse]
+  ];
+  for (const [k, v] of rangees) {
+    const debut = y;
+    P.drawText(propre(k), { x: G, y, size: 9.5, font: gras, color: gris });
+    ecrire(v, police, 10, noir, { x: G + 78, max: L - 78 - (y > haut - h - 10 ? 262 : 0) });
+    y = Math.min(y, debut - 15);
+  }
+  y = Math.min(y, haut - h) - 16;
+  ecrire("Déclaration du client", gras, 11.5, encre);
+  ecrire("« J'ai lu ce devis et je l'accepte : bon pour accord. »", police, 10.5);
+  y -= 4;
+  ecrire(t.anticipe ? "Le client a demandé que les travaux commencent avant la fin du délai de rétractation. S'il se rétracte ensuite, les travaux déjà réalisés restent dus, en proportion du devis."
+                    : "Le client n'a pas demandé que les travaux commencent avant la fin du délai de rétractation : ils ne commenceront pas avant.", police, 10);
+  y -= 14;
+  ecrire("Droit de rétractation", gras, 11.5, encre);
+  ecrire("Le client dispose de 14 jours pour se rétracter, sans motif ni frais : jusqu'au " + t.finLong + " inclus.", gras, 10.5);
+  ecrire("Pour l'exercer : bouton « Me rétracter » de la rubrique « Mon projet » sur " + t.site + " (avec la référence " + t.reference +
+         "), ou une déclaration claire envoyée par e-mail à " + t.emailEntreprise + (t.adresseEntreprise ? " ou par courrier au " + t.adresseEntreprise : "") +
+         ". Un formulaire de rétractation est joint à l'e-mail de confirmation de l'acceptation. En cas de rétractation, un paiement déjà versé est remboursé au plus tard 14 jours après.", police, 10);
+  y -= 14;
+  ecrire("Preuve de l'acceptation", gras, 11.5, encre);
+  ecrire("Les pages qui précèdent sont le devis présenté au client et accepté, auquel ce tampon et cette page ont été ajoutés. Empreinte SHA-256 du devis présenté :", police, 9.5);
+  ecrire(t.empreinte, police, 8, gris);
+  ecrire("Certificat d'acceptation n° " + t.id + ", envoyé par e-mail au client et à l'entreprise, et conservé dans le dossier de la demande.", police, 9.5);
+  doc.setTitle(propre("Devis accepté - " + t.devisNom));
+  doc.setSubject(propre("Devis accepté le " + t.quand + " par " + t.nom + " (demande " + t.reference + ")"));
+  doc.setProducer("Site " + t.site);
+  return await doc.save();
+}
+
 /* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
-function prevenirDevis() {
+async function prevenirDevis() {
+  let erreur = null;
+  try { prevenirClients_(); } catch (err) { erreur = err; }
+  try { await tamponnerEnAttente_(); } catch (err) { console.error("Tampons : " + err); }   // un devis accepté dont le tampon n'est pas encore fait
+  if (erreur) throw erreur;
+}
+function prevenirClients_() {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(5000)) return;
   try {
@@ -781,7 +1040,8 @@ function demande_(reference, email) {               // la demande, seulement si 
     return null;
   }
   const date = l[i("Date")] instanceof Date ? Utilities.formatDate(l[i("Date")], "Europe/Paris", "yyyy-MM-dd") : "";
-  return { nom: String(l[i("Nom")]), email: String(l[i("E-mail")]).trim(), date: date, dossier: String(l[i("Dossier")]), ligne: k + 2 };
+  return { nom: String(l[i("Nom")]), email: String(l[i("E-mail")]).trim(), date: date, dossier: String(l[i("Dossier")]), ligne: k + 2,
+           tel: String(l[i("Téléphone")]).trim(), cp: String(l[i("Code postal")]).trim(), commune: String(l[i("Commune")]).trim() };
 }
 
 function dossierDemande_(reference, adresse) {
