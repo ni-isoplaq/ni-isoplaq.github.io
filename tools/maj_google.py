@@ -209,6 +209,9 @@ CHAMPS = {
     "zone-d-intervention": "zone", "zone": "zone", "secteur": "zone", "horaires": "horaires",
     "raison-sociale": "raison_sociale", "forme-juridique": "forme", "siret": "siret", "siren": "siret",
     "assurance-decennale": "assurance", "assurance": "assurance",
+    "immatriculation": "rcs", "immatriculation-rcs": "rcs", "rcs": "rcs", "numero-rcs": "rcs",
+    "tva-intracommunautaire": "tva", "numero-de-tva": "tva", "tva": "tva",
+    "mediateur": "mediateur", "mediateur-de-la-consommation": "mediateur",
     "directeur-de-la-publication": "directeur", "responsable-de-la-publication": "directeur",
 }
 

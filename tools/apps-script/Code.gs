@@ -55,7 +55,8 @@ const PREFIXE = "NI";
 const SIGNES = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";    // ni 0, O, 1, I, L : une référence se dicte sans erreur
 const FORME_REFERENCE = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
 const STATUTS = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté", "Rétractation", "Travaux en cours", "Terminé", "Sans suite"];
-const ADRESSE = "";                                // adresse postale de l'entreprise : elle figure sur le formulaire de rétractation
+const ADRESSE = "3 rue Joachim du Bellay, 31100 Toulouse";   // adresse postale : elle figure sur le formulaire de rétractation
+const IDENTITE = "NI ISOPLAQ · SASU au capital de 3 000 € · 818 817 843 R.C.S. Toulouse · " + ADRESSE;  // en tête des certificats
 const MAX_REMARQUE = 3000;                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
@@ -637,7 +638,7 @@ function pageHtml_(titre, lignes, pied) {
     'h1{font-size:17pt;color:#0e1d40;margin:0 0 4px}.s{color:#555;margin:0 0 18px}table{border-collapse:collapse;width:100%}' +
     'td{border:1px solid #ccc;padding:7px 9px;vertical-align:top}td:first-child{width:32%;background:#f3f4f7;font-weight:bold}' +
     '.m{font-family:monospace;font-size:9.5pt;word-break:break-all}.p{color:#555;font-size:9pt;margin-top:16px}</style></head><body>' +
-    "<h1>" + html_(titre) + "</h1><p class=\"s\">" + html_(NOM + " · " + SITE) + "</p><table>" +
+    "<h1>" + html_(titre) + "</h1><p class=\"s\">" + html_(IDENTITE) + "<br>" + html_(SITE + " · " + DESTINATAIRE + " · " + TELEPHONE) + "</p><table>" +
     lignes.map(l => "<tr><td>" + html_(l[0]) + '</td><td class="' + (l[2] || "") + '">' + html_(l[1]).replace(/\n/g, "<br>") + "</td></tr>").join("") +
     "</table><p class=\"p\">" + html_(pied) + "</p></body></html>";
 }

@@ -3,13 +3,15 @@
  "slogan": "Plâtrerie · Isolation · Rénovation",
  "telephone": "06 13 70 88 12",
  "email": "ni.isoplaq@gmail.com",
- "adresse": "",
+ "adresse": "3 rue Joachim du Bellay, 31100 Toulouse",
  "zone": "",
  "horaires": "",
- "raison_sociale": "",
- "forme": "",
+ "raison_sociale": "NI ISOPLAQ",
+ "forme": "Société par actions simplifiée à associé unique (SASU), au capital de 3 000 €",
+ "rcs": "818 817 843 R.C.S. Toulouse",
  "siret": "",
+ "tva": "",
  "assurance": "",
- "directeur": "",
- "exemple": true
+ "mediateur": "",
+ "directeur": "Aissam Nihou, président"
 }

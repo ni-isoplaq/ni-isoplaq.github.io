@@ -39,12 +39,18 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
    | Slogan | Plâtrerie · Isolation · Rénovation |
    | Téléphone | 06 13 70 88 12 |
    | E-mail | … |
-   | Adresse | … |
+   | Adresse | 3 rue Joachim du Bellay, 31100 Toulouse |
    | Zone d’intervention | … |
    | Horaires | … |
-   | Raison sociale, Forme juridique, SIRET, Assurance décennale, Directeur de la publication | … (mentions légales) |
+   | Raison sociale | NI ISOPLAQ |
+   | Forme juridique | Société par actions simplifiée à associé unique (SASU), au capital de 3 000 € |
+   | Immatriculation | 818 817 843 R.C.S. Toulouse |
+   | SIRET, TVA intracommunautaire, Assurance décennale, Médiateur de la consommation | … (mentions légales) |
+   | Directeur de la publication | Aissam Nihou, président |
 
-   Une valeur vide n’est pas affichée (les mentions légales vides affichent « À compléter »). Lien dans `"sheet"`.
+   Une valeur vide n’est pas affichée (les mentions légales vides affichent « À compléter » ; le SIRET n’est montré que
+   s’il est donné, le numéro RCS suffisant). Lien dans `"sheet"`. Tant que le Sheet n’est pas relié, ces informations
+   sont dans `data/infos.json` (le modèle de l’onglet est dans `source/exemples/infos.csv`).
 3. **Agenda Google** : de préférence un agenda à part, réservé au site (ex. « Site internet »). Paramètres de
    l’agenda → Intégrer l’agenda → **Adresse secrète au format iCal**. La copier dans un secret du dépôt GitHub
    nommé `AGENDA_ICS` (Settings → Secrets and variables → Actions → New repository secret) : elle ne sera pas publiée.

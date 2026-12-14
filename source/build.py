@@ -289,11 +289,17 @@ def assembler():
         if infos.get(cle_):
             coord.append(f"<li><b>{libelle}</b>{esc(infos[cle_])}</li>")
     legal = []
-    for cle_, libelle in (("raison_sociale", "Raison sociale"), ("forme", "Forme juridique"), ("siret", "SIRET"),
-                          ("adresse", "Siège"), ("assurance", "Assurance décennale"), ("directeur", "Directeur de la publication")):
+    for cle_, libelle in (("raison_sociale", "Raison sociale"), ("forme", "Forme juridique"), ("rcs", "Immatriculation"),
+                          ("siret", "SIRET"), ("adresse", "Siège"), ("tva", "TVA intracommunautaire"),
+                          ("assurance", "Assurance décennale"), ("mediateur", "Médiateur de la consommation"),
+                          ("directeur", "Directeur de la publication")):
         valeur = infos.get(cle_)
+        if cle_ == "siret" and not valeur and infos.get("rcs"):
+            continue                       # le numéro RCS suffit : le SIRET n'est montré que s'il est donné
         legal.append(f"<dt>{libelle}</dt>" + (f"<dd>{esc(valeur)}</dd>" if valeur else '<dd class="todo">À compléter</dd>'))
     legal.append(f"<dt>Téléphone</dt><dd>{esc(telephone)}</dd>")
+    if email:
+        legal.append(f'<dt>E-mail</dt><dd><a href="mailto:{esc(email)}">{esc(email)}</a></dd>')
     legal.append(f"<dt>Hébergeur</dt><dd>{esc(HEBERGEUR)}</dd>")
 
     # Envoi des demandes : direct au programme Google de l'entreprise (avec documents) s'il est installé,
@@ -355,6 +361,8 @@ def assembler():
         fiche["email"] = email
     if infos.get("adresse"):
         fiche["address"] = infos["adresse"]
+    if infos.get("raison_sociale"):
+        fiche["legalName"] = infos["raison_sociale"]
     if infos.get("zone"):
         fiche["areaServed"] = infos["zone"]
     if site:
