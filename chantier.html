@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Espace chantier · Ni Isoplaq</title>
+<meta name="theme-color" content="#0e1d40">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* L'espace chantier de l'entreprise : la même allure que le site (bleu nuit, jaune), pensée pour le téléphone,
+   sur le chantier, avec le client à côté : de grandes cibles, une saisie qui s'enregistre toute seule. */
+:root{color-scheme:light dark;
+  --navy:#0e1d40;--yellow:#f7c600;--yellow-d:#d9ab00;
+  --bg:light-dark(#f2f4f8,#0a1228);--ink:light-dark(#0e1d40,#e9edf6);--muted:light-dark(#4a5672,#aab4ca);
+  --line:light-dark(#dde2ec,#24315a);--card:light-dark(#ffffff,#13204a);--field:light-dark(#ffffff,#0a1228);
+  --ok:light-dark(#1f8f50,#5fd08f);--warn:light-dark(#a35a00,#ffb74d);--err:light-dark(#b3261e,#ff8a80);
+  --display:"Montserrat","Arial Black",system-ui,sans-serif;--text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text);-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--display);line-height:1.15;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(1.5rem,5vw,2rem);font-weight:900}
+h2{font-size:1.25rem;font-weight:800}
+h3{font-size:1.05rem;font-weight:800}
+p{margin:0}
+a{color:inherit}
+.wrap{width:min(860px,100%);margin:0 auto;padding:0 16px}
+.top{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding-top:env(safe-area-inset-top)}
+.top .wrap{display:flex;align-items:center;gap:12px;min-height:58px}
+.logo{font:900 1.05rem/1 var(--display);text-decoration:none;letter-spacing:.02em;white-space:nowrap}
+.logo span{color:var(--yellow)}
+.espace{font:700 .8rem/1 var(--display);text-transform:uppercase;letter-spacing:.08em;color:var(--navy);background:var(--yellow);padding:.35rem .55rem;border-radius:6px;white-space:nowrap}
+.top .lien{margin-left:auto;color:#fff;white-space:nowrap}
+@media(max-width:430px){.espace .lg{display:none}.logo{font-size:.95rem}}
+main{padding:20px 0 calc(48px + env(safe-area-inset-bottom))}
+main>section{display:grid;gap:16px}
+.carte{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;gap:14px}
+.intro{color:var(--muted)}
+.note{font-size:.875rem;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:50px;padding:.7rem 1.25rem;border-radius:999px;border:2px solid transparent;font:800 1rem/1.1 var(--display);text-decoration:none;cursor:pointer;color:inherit;background:none;text-align:center}
+.btn-y{background:var(--yellow);color:var(--navy)}
+.btn-y:hover{background:#ffd633}
+.btn-o{border-color:currentColor}
+.btn-o:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.btn.petit{min-height:44px;padding:.5rem 1rem;font-size:.92rem}
+.btn:disabled{opacity:.55;cursor:wait}
+.btn svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lien{background:none;border:0;padding:.4rem 0;font:600 .95rem/1.2 var(--text);text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:inherit;min-height:44px}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.f{display:grid;gap:.35rem}
+.f label{font-weight:600;font-size:.95rem}
+input,textarea{font:16px/1.4 var(--text);color:var(--ink);background:var(--field);border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:10px;padding:.65rem .8rem;min-height:48px;width:100%}
+textarea{min-height:96px;resize:vertical}
+input[type=date]{min-width:11em}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:14px}
+.case{display:flex;gap:.7rem;align-items:flex-start;font-weight:500;cursor:pointer}
+.case input{width:24px;height:24px;min-height:0;flex:none;margin:.1rem 0 0;accent-color:var(--navy)}
+.msg{color:var(--err);font-weight:600}
+.msg:empty{display:none}
+.spin{width:20px;height:20px;flex:none;border-radius:50%;border:3px solid color-mix(in srgb,var(--yellow) 35%,transparent);border-top-color:var(--yellow-d);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.charge{display:flex;gap:.7rem;align-items:center;color:var(--muted);padding:12px 0}
+/* connexion */
+#v-connexion{max-width:480px;margin:0 auto}
+/* projets */
+.tete{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.outils{display:flex;gap:10px;flex-wrap:wrap}
+.outils input{flex:1 1 14em}
+.filtres{display:flex;border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:999px;overflow:hidden;flex:none}
+.filtres button{border:0;background:none;color:inherit;font:600 .92rem/1 var(--text);padding:0 1rem;min-height:46px;cursor:pointer}
+.filtres button[aria-pressed=true]{background:light-dark(var(--navy),var(--yellow));color:light-dark(#fff,var(--navy))}
+.liste{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.liste button{width:100%;text-align:left;display:grid;gap:.2rem;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;cursor:pointer}
+.liste button:hover{border-color:color-mix(in srgb,var(--ink) 40%,transparent)}
+.liste b{font:800 1.05rem/1.25 var(--display)}
+.liste .meta{color:var(--muted);font-size:.9rem}
+.etat{justify-self:start;font-size:.82rem;font-weight:700;padding:.2rem .55rem;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.etat.acc{background:color-mix(in srgb,var(--yellow) 35%,transparent)}
+.etat.brou{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.etat.sig{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.vide{color:var(--muted);padding:8px 2px}
+/* projet */
+.retour{justify-self:start}
+.fiche .ref{color:var(--muted);font-size:.9rem}
+.fiche .contact{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem}
+.fiche .contact a{font-weight:600}
+.fiche .devis{padding:.6rem .8rem;border-radius:10px;background:color-mix(in srgb,var(--yellow) 18%,transparent)}
+.fiche .devis.sans{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.sauve{font-size:.88rem;color:var(--muted);display:flex;align-items:center;gap:.4rem;min-height:1.5em}
+.sauve.err{color:var(--warn);font-weight:600}
+.reserves{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:r}
+.reserve{border:1.5px solid var(--line);border-left:6px solid var(--yellow);border-radius:14px;padding:14px;display:grid;gap:12px;background:var(--card)}
+.r-tete{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.r-tete .lien{color:var(--err)}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.photos:empty{display:none}
+.tuile{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--ink) 8%,transparent);display:grid;place-items:center;text-align:center;font-size:.78rem;padding:4px}
+.tuile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tuile .doc{display:grid;gap:2px;justify-items:center;word-break:break-word;font-weight:600}
+.tuile .doc svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8}
+.tuile .x{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgb(14 29 64/.85);color:#fff;font:700 18px/1 var(--text);cursor:pointer;display:grid;place-items:center}
+.tuile.att::after{content:"";position:absolute;inset:0;background:rgb(255 255 255/.45)}
+.tuile.att .spin{position:relative;z-index:1}
+.tuile.ko{outline:2px solid var(--err);align-content:center;gap:2px}
+.tuile.ko span{position:relative;z-index:1;color:var(--err);font-weight:700;background:var(--card);border-radius:6px;padding:2px 4px}
+.tuile.ko button.re{position:relative;z-index:1;margin-top:4px;border:0;border-radius:999px;background:var(--yellow);color:var(--navy);font:700 .78rem/1 var(--text);padding:.45rem .7rem;cursor:pointer}
+.r-act{display:flex;flex-wrap:wrap;gap:8px}
+.ajout{border-style:dashed}
+.signer-z{display:grid;gap:10px;padding-top:4px}
+.signer-z .btn{width:100%}
+/* réception signée */
+.signee{border-color:var(--ok);border-width:2px}
+.badge{justify-self:start;font:800 .85rem/1 var(--display);text-transform:uppercase;letter-spacing:.04em;color:#fff;background:var(--ok);padding:.45rem .65rem;border-radius:6px}
+.badge.avec{background:#bf6a04}
+.pv{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pv .att{display:flex;gap:.6rem;align-items:center;font-weight:600}
+.r-liste{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.r-liste li{display:grid;gap:6px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+/* signature */
+dialog{border:0;padding:0;width:min(640px,100%);max-height:100dvh;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}
+dialog::backdrop{background:rgb(5 12 31/.7)}
+@media(max-width:640px){dialog{width:100%;max-width:100%;height:100dvh;margin:0;border-radius:0}}
+.dlg{display:grid;grid-template-rows:auto 1fr;max-height:100dvh}
+.dlg-t{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));background:var(--navy);color:#fff}
+.dlg-t h2{font-size:1.05rem}
+.fermer{width:44px;height:44px;border-radius:50%;border:0;background:rgb(255 255 255/.12);color:#fff;font:700 24px/1 var(--text);cursor:pointer;flex:none}
+.dlg-c{overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:14px;align-content:start}
+.resume{display:grid;gap:8px;font-size:.95rem}
+.resume dl{margin:0;display:grid;grid-template-columns:minmax(0,9em) 1fr;gap:4px 12px}
+.resume dt{color:var(--muted);font-weight:600}
+.resume dd{margin:0}
+.resume ol{margin:0;padding-left:1.3em;display:grid;gap:4px}
+.decl{padding:12px;border-radius:12px;border:2px solid var(--yellow);background:color-mix(in srgb,var(--yellow) 10%,transparent)}
+.fini{display:grid;gap:10px;justify-items:start;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.fini b{color:var(--ok);font:800 1.1rem/1.2 var(--display)}
+#sg-c{font:700 1.5rem/1 var(--display);letter-spacing:.25em;max-width:9em}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap"><a class="logo" href="./">NI <span>ISOPLAQ</span></a><span class="espace"><span class="lg">Espace </span>chantier</span><button class="lien" type="button" id="sortir" hidden>Se déconnecter</button></div>
+</header>
+<main class="wrap">
+  <noscript><p class="msg">Cette page a besoin de JavaScript.</p></noscript>
+
+  <section id="v-connexion" hidden>
+    <h1>Espace chantier</h1>
+    <p class="intro">Réservé à l’entreprise : la réception des travaux avec le client, ses réserves (photos, documents) et le procès-verbal signé avec un code reçu par e-mail.</p>
+    <form class="carte" id="f-connexion" novalidate>
+      <div class="f"><label for="cle">Code d’accès</label>
+        <input id="cle" name="cle" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required></div>
+      <label class="case"><input type="checkbox" id="rester" checked><span>Rester connecté sur cet appareil</span></label>
+      <button class="btn btn-y" type="submit" id="entrer">Entrer</button>
+      <p class="msg" id="msg-connexion" role="alert"></p>
+      <p class="note">Le code d’accès vous a été envoyé par e-mail (« Espace chantier ») à l’installation du programme Google. Gardez-le pour vous : il ouvre les projets de tous vos clients.</p>
+    </form>
+  </section>
+
+  <section id="v-projets" hidden>
+    <div class="tete"><h1>Projets</h1><button class="btn btn-o petit" type="button" id="actualiser">Actualiser</button></div>
+    <div class="outils">
+      <input id="cherche" type="search" placeholder="Nom, référence, commune…" aria-label="Chercher un projet" autocomplete="off">
+      <div class="filtres" role="group" aria-label="Quels projets"><button type="button" data-filtre="cours" aria-pressed="true">En cours</button><button type="button" data-filtre="tous" aria-pressed="false">Tous</button></div>
+    </div>
+    <ul class="liste" id="liste"></ul>
+    <p class="vide" id="liste-vide" hidden></p>
+  </section>
+
+  <section id="v-projet" hidden>
+    <button class="lien retour" type="button" id="retour">← Tous les projets</button>
+    <div id="fiche"></div>
+    <div id="reception"></div>
+  </section>
+</main>
+
+<datalist id="pieces">
+  <option value="Séjour"><option value="Salon"><option value="Salle à manger"><option value="Cuisine"><option value="Entrée"><option value="Couloir">
+  <option value="Chambre 1"><option value="Chambre 2"><option value="Chambre 3"><option value="Salle de bain"><option value="Salle d’eau"><option value="WC">
+  <option value="Bureau"><option value="Buanderie"><option value="Cellier"><option value="Garage"><option value="Combles"><option value="Escalier"><option value="Façade">
+</datalist>
+
+<dialog id="signer" aria-labelledby="sg-titre">
+  <div class="dlg">
+    <div class="dlg-t"><h2 id="sg-titre">Procès-verbal de réception des travaux</h2><button class="fermer" type="button" data-fermer aria-label="Fermer">×</button></div>
+    <div class="dlg-c">
+      <p class="note">À lire et à signer par le client, sur ce téléphone.</p>
+      <div class="resume" id="sg-resume"></div>
+      <div id="sg-1" class="signer-z">
+        <label class="case decl"><input type="checkbox" id="sg-accord"><span id="sg-decl"></span></label>
+        <div class="f"><label for="sg-nom">Nom et prénom du client (maître de l’ouvrage)</label><input id="sg-nom" autocomplete="off" autocapitalize="words"></div>
+        <button class="btn btn-y" type="button" id="sg-code">Recevoir le code par e-mail</button>
+      </div>
+      <div id="sg-2" class="signer-z" hidden>
+        <p>Un code à 6 chiffres vient d’être envoyé à <b id="sg-email"></b>. Il est valable 15 minutes. Pas reçu ? Regardez dans les indésirables.</p>
+        <div class="f"><label for="sg-c">Code reçu par e-mail</label><input id="sg-c" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></div>
+        <button class="btn btn-y" type="button" id="sg-ok">Signer le procès-verbal</button>
+        <button class="lien" type="button" id="sg-renvoi">Recevoir un nouveau code</button>
+      </div>
+      <p class="msg" id="sg-msg" role="alert"></p>
+      <div class="fini" id="sg-fin" hidden>
+        <b>Réception signée</b>
+        <p id="sg-fin-t"></p>
+        <button class="btn btn-y petit" type="button" data-fermer>Fermer</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const PROGRAMME = "https://script.google.com/macros/s/AKfycbxUAxP4qQDqTpf7chC1vXRhmfJvXbsT_3VBv9IGxeNWBIbIPyqMf5w9sBnLrD_AlmfF/exec";
+  const K_CLE = "ni-chantier-cle", K_REP = "ni-chantier-representant", K_BROUILLON = "ni-chantier-brouillon:";
+  const $ = id => document.getElementById(id);
+  const echapper = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const lireStock = (s, k) => { try { return s.getItem(k); } catch (e) { return null; } };
+  const ecrireStock = (s, k, v) => { try { v === null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} };
+  const jourIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return jourIso(d); };
+  const jourLong = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+  const jourCourt = iso => iso ? new Date(String(iso).length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const dateHeure = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) +
+    " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h"); };
+  const pluriel = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+  const ICONE_DOC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
+  const ICONE_PHOTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.6l1.6-2.2h6.6L16.9 7h2.6A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+
+  /* ---------- l'échange avec le programme Google ; un code d'accès refusé ramène à la connexion ---------- */
+  let cle = lireStock(localStorage, K_CLE) || lireStock(sessionStorage, K_CLE) || "";
+  class HorsLigne extends Error {}
+  async function appeler(corps) {
+    let r;
+    try {
+      r = await fetch(PROGRAMME, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ cle }, corps)) });
+    } catch (e) { throw new HorsLigne("Pas de connexion internet : réessayez dans un instant."); }
+    let d;
+    try { d = await r.json(); } catch (e) { throw new HorsLigne("Le programme Google ne répond pas : réessayez dans un instant."); }
+    if (d && d.connexion) { deconnecter("Code d’accès refusé : entrez-le à nouveau."); throw new Error(d.erreur || "Code d’accès refusé."); }
+    return d;
+  }
+  function voir(vue) {
+    ["v-connexion", "v-projets", "v-projet"].forEach(v => { $(v).hidden = v !== vue; });
+    $("sortir").hidden = vue === "v-connexion";
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- connexion ---------- */
+  function deconnecter(message) {
+    cle = "";
+    ecrireStock(localStorage, K_CLE, null);
+    ecrireStock(sessionStorage, K_CLE, null);
+    projet = null; projets = []; route = "";
+    $("msg-connexion").textContent = message || "";
+    voir("v-connexion");
+    if (location.hash) history.replaceState(null, "", location.pathname);
+  }
+  $("f-connexion").addEventListener("submit", async e => {
+    e.preventDefault();
+    const saisi = $("cle").value.trim().toUpperCase(), b = $("entrer"), m = $("msg-connexion");
+    m.textContent = "";
+    if (saisi.replace(/[^0-9A-Z]/g, "").length < 12) { m.textContent = "Le code d’accès a 12 signes (XXXX-XXXX-XXXX)."; return; }
+    b.disabled = true;
+    cle = saisi;
+    try {
+      const r = await appeler({ action: "chantier-connexion" });
+      if (!r.ok) throw new Error(r.erreur || "Refusé.");
+      ecrireStock($("rester").checked ? localStorage : sessionStorage, K_CLE, saisi);
+      $("cle").value = "";
+      route = "";
+      aiguiller();                                       // la liste, ou le projet de l'adresse (#référence)
+    } catch (err) {
+      if (!cle) m.textContent = "Code d’accès incorrect.";
+      else m.textContent = err.message;
+    } finally { b.disabled = false; }
+  });
+  $("sortir").addEventListener("click", () => { if (confirm("Se déconnecter de l’espace chantier sur cet appareil ?")) deconnecter(); });
+
+  /* ---------- la liste des projets ---------- */
+  let projets = [], filtre = "cours";
+  const enCours = p => p.devis || p.reception || /accept|travaux|réception/i.test(p.statut);
+  function etatProjet(p) {
+    const r = p.reception;
+    if (r && r.etat === "signee") return `<span class="etat sig">Réceptionné le ${jourCourt(r.date)} · ${r.reserves ? pluriel(r.reserves, "réserve") : "sans réserves"}${r.pv === "attente" || r.pv === "en cours" ? " · PV en préparation" : ""}</span>`;
+    if (r) return `<span class="etat brou">Réception en cours de saisie${r.reserves ? " · " + pluriel(r.reserves, "réserve") : ""}</span>`;
+    if (p.devis) return `<span class="etat acc">Devis accepté le ${jourCourt(p.devis.date)}</span>`;
+    return `<span class="etat">${echapper(p.statut || "Demande")}</span>`;
+  }
+  function afficherListe() {
+    const q = $("cherche").value.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const vus = projets.filter(p => (filtre === "tous" || enCours(p)) &&
+      (!q || [p.reference, p.nom, p.commune, p.cp].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)));
+    $("liste").innerHTML = vus.map(p => `<li><button type="button" data-ref="${echapper(p.reference)}"><b>${echapper(p.nom || "Sans nom")}</b>` +
+      `<span class="meta">${echapper(p.reference)}${p.commune ? " · " + echapper(p.cp + " " + p.commune) : ""}${p.date ? " · demande du " + jourCourt(p.date) : ""}</span>${etatProjet(p)}</button></li>`).join("");
+    const vide = $("liste-vide");
+    vide.hidden = vus.length > 0;
+    vide.textContent = !projets.length ? "Aucune demande pour l’instant." : q ? "Aucun projet ne correspond à cette recherche." :
+      "Aucun projet en cours (devis accepté ou réception commencée). Touchez « Tous » pour voir toutes les demandes.";
+  }
+  let route = "";                                     // ce qui est affiché : "liste" ou la référence d'un projet
+  async function ouvrirProjets() {
+    route = "liste";
+    clearTimeout(suiviPv);
+    voir("v-projets");
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    $("liste").innerHTML = '<li class="charge"><span class="spin" aria-hidden="true"></span>Chargement des projets…</li>';
+    $("liste-vide").hidden = true;
+    try {
+      const r = await appeler({ action: "chantier-projets" });
+      if (route !== "liste") return;
+      if (!r.ok) throw new Error(r.erreur);
+      projets = r.projets;
+      if (filtre === "cours" && !projets.some(enCours) && projets.length) choisirFiltre("tous");
+      afficherListe();
+    } catch (err) {
+      if (!cle || route !== "liste") return;
+      $("liste").innerHTML = "";
+      $("liste-vide").hidden = false;
+      $("liste-vide").textContent = err.message + " ";
+      $("liste-vide").insertAdjacentHTML("beforeend", '<button class="lien" type="button" id="reessayer-liste">Réessayer</button>');
+      $("reessayer-liste").onclick = ouvrirProjets;
+    }
+  }
+  function choisirFiltre(f) {
+    filtre = f;
+    document.querySelectorAll("[data-filtre]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filtre === f)));
+  }
+  document.querySelectorAll("[data-filtre]").forEach(b => b.addEventListener("click", () => { choisirFiltre(b.dataset.filtre); afficherListe(); }));
+  $("cherche").addEventListener("input", afficherListe);
+  $("actualiser").addEventListener("click", ouvrirProjets);
+  // un projet ouvert a sa propre adresse (#référence) : le bouton « retour » du téléphone ramène à la liste
+  $("liste").addEventListener("click", e => {
+    const b = e.target.closest("[data-ref]");
+    if (!b) return;
+    history.pushState({ projet: b.dataset.ref }, "", "#" + b.dataset.ref);
+    ouvrirProjet(b.dataset.ref);
+  });
+  $("retour").addEventListener("click", () => {
+    enregistrerMaintenant();
+    if (history.state && history.state.projet) history.back(); else ouvrirProjets();
+  });
+  const FORME_REF = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
+  function aiguiller() {
+    if (!cle) return;
+    const h = decodeURIComponent(location.hash.slice(1));
+    const cible = FORME_REF.test(h) ? h : "liste";
+    if (cible === route) return;
+    enregistrerMaintenant();
+    if ($("signer").open) $("signer").close();
+    if (cible === "liste") ouvrirProjets(); else ouvrirProjet(cible);
+  }
+  window.addEventListener("popstate", aiguiller);
+  window.addEventListener("hashchange", aiguiller);
+
+  /* ---------- un projet : le client, son devis, la réception ---------- */
+  let projet = null, rec = null, fichiers = {}, version = 0, attente = {}, suiviPv = 0;
+  async function ouvrirProjet(reference) {
+    route = reference;
+    clearTimeout(suiviPv);
+    voir("v-projet");
+    $("fiche").innerHTML = '<div class="charge"><span class="spin" aria-hidden="true"></span>Chargement du projet…</div>';
+    $("reception").innerHTML = "";
+    try {
+      const r = await appeler({ action: "chantier-projet", reference });
+      if (route !== reference) return;                   // entre-temps, un autre projet ou la liste
+      if (!r.ok) throw new Error(r.erreur);
+      afficherProjet(r.projet);
+    } catch (err) {
+      if (!cle || route !== reference) return;
+      $("fiche").innerHTML = `<div class="carte"><p class="msg">${echapper(err.message)}</p><button class="btn btn-o petit" type="button" id="reessayer-projet">Réessayer</button></div>`;
+      $("reessayer-projet").onclick = () => ouvrirProjet(reference);
+    }
+  }
+  function afficherProjet(p) {
+    projet = p;
+    fichiers = p.fichiers || {};
+    attente = {};
+    const d = p.devis;
+    $("fiche").innerHTML = `<div class="carte fiche"><p class="ref">${echapper(p.reference)}${p.date ? " · demande du " + jourCourt(p.date) : ""} · ${echapper(p.statut)}</p>` +
+      `<h1>${echapper(p.nom)}</h1><p class="contact">${p.tel ? `<a href="tel:${echapper(p.tel.replace(/[^\d+]/g, ""))}">${echapper(p.tel)}</a>` : ""}` +
+      `${p.email ? `<a href="mailto:${echapper(p.email)}">${echapper(p.email)}</a>` : ""}<a href="${echapper(p.dossierUrl)}" target="_blank" rel="noopener">Dossier Drive</a></p>` +
+      (d ? `<p class="devis">Devis accepté le ${dateHeure(d.date)} par ${echapper(d.signataire)} : ${echapper(d.nom)}${d.adresse ? "<br>" + echapper(d.adresse) : ""}</p>`
+         : `<p class="devis sans">Pas de devis accepté sur le site (devis signé sur papier ?) : la réception reste possible.</p>`) + "</div>";
+    const r = p.reception;
+    if (r && r.signee) { ecrireStock(localStorage, K_BROUILLON + p.reference, null); afficherSignee(); return; }
+    // le brouillon de ce téléphone, s'il n'a pas pu être envoyé, l'emporte sur celui du programme Google
+    let local = null;
+    try { local = JSON.parse(lireStock(localStorage, K_BROUILLON + p.reference) || "null"); } catch (e) {}
+    const depuisServeur = r ? { date: r.date, representant: r.representant, adresse: r.adresse, delai: r.delai, reserves: r.reserves.map(x => ({ id: x.id, piece: x.piece, texte: x.texte, fichiers: x.fichiers.slice() })) } : null;
+    if (local && local.nonEnvoye && (!r || !local.base || local.base === r.modifie)) {
+      rec = local.rec;
+      rec.reserves.forEach(x => { x.fichiers = x.fichiers.filter(id => fichiers[id]); });
+    } else {
+      rec = depuisServeur || { date: jourIso(), representant: lireStock(localStorage, K_REP) || "", adresse: (d && d.adresse) || [p.cp, p.commune].filter(Boolean).join(" "),
+                               delai: plusJours(jourIso(), 30), reserves: [] };
+    }
+    base = r ? r.modifie : "";
+    version = 0;
+    afficherFormulaire();
+    if (local && local.nonEnvoye && rec === local.rec) changer();
+    else if (!r) etatSauve("Pas encore enregistrée.");
+    else etatSauve("Enregistrée le " + dateHeure(r.modifie) + ".");
+    chargerVignettes(rec.reserves.flatMap(x => x.fichiers));
+  }
+
+  /* ---------- la réception : formulaire et réserves ---------- */
+  let base = "";
+  function afficherFormulaire() {
+    const z = $("reception");
+    z.innerHTML = `<div class="carte">
+      <h2>Réception des travaux</h2>
+      <div class="row2">
+        <div class="f"><label for="rc-date">Date de la réception</label><input type="date" id="rc-date"></div>
+        <div class="f"><label for="rc-rep">Représentant de l’entreprise</label><input id="rc-rep" autocomplete="name" placeholder="Prénom Nom"></div>
+      </div>
+      <div class="f"><label for="rc-adr">Adresse du chantier</label><input id="rc-adr" autocomplete="street-address"></div>
+      <h3 id="rc-titre-r"></h3>
+      <ol class="reserves" id="rc-reserves"></ol>
+      <button class="btn btn-o ajout" type="button" id="rc-ajout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter une réserve</button>
+      <div class="f" id="rc-delai-f"><label for="rc-delai">Réserves à lever au plus tard le</label><input type="date" id="rc-delai"></div>
+      <p class="sauve" id="rc-sauve" aria-live="polite"></p>
+      <div class="signer-z">
+        <button class="btn btn-y" type="button" id="rc-signer">Faire signer le procès-verbal au client</button>
+        <p class="note">Le client relit la réception sur ce téléphone et la signe avec un code reçu à son adresse e-mail (${echapper(projet.email || "aucune")}). Le procès-verbal en PDF lui est ensuite envoyé, ainsi qu’à vous.</p>
+      </div>
+    </div>`;
+    $("rc-date").value = rec.date;
+    $("rc-rep").value = rec.representant;
+    $("rc-adr").value = rec.adresse;
+    $("rc-delai").value = rec.delai || plusJours(rec.date, 30);
+    const lier = (id, champ, apres) => $(id).addEventListener("input", e => { rec[champ] = e.target.value.trim() ? e.target.value : ""; if (apres) apres(); changer(); });
+    lier("rc-date", "date");
+    lier("rc-rep", "representant", () => ecrireStock(localStorage, K_REP, rec.representant.trim()));
+    lier("rc-adr", "adresse");
+    lier("rc-delai", "delai");
+    $("rc-ajout").addEventListener("click", () => {
+      const x = { id: Math.random().toString(36).slice(2, 10), piece: "", texte: "", fichiers: [] };
+      rec.reserves.push(x);
+      if (!rec.delai) { rec.delai = plusJours(rec.date, 30); $("rc-delai").value = rec.delai; }
+      $("rc-reserves").append(carteReserve(x));
+      majReserves();
+      changer();
+      $("rc-reserves").lastElementChild.querySelector("input").focus();
+    });
+    $("rc-signer").addEventListener("click", ouvrirSignature);
+    rec.reserves.forEach(x => $("rc-reserves").append(carteReserve(x)));
+    majReserves();
+  }
+  function majReserves() {
+    const n = rec.reserves.length;
+    $("rc-titre-r").textContent = n ? pluriel(n, "réserve") : "Aucune réserve : réception sans réserves";
+    $("rc-delai-f").hidden = !n;
+    document.querySelectorAll("#rc-reserves .reserve").forEach((li, k) => { li.querySelector(".r-n").textContent = "Réserve n° " + (k + 1); });
+  }
+  function carteReserve(x) {
+    const li = document.createElement("li");
+    li.className = "reserve";
+    li.dataset.id = x.id;
+    li.innerHTML = `<div class="r-tete"><h3 class="r-n"></h3><button class="lien" type="button" data-suppr>Supprimer</button></div>
+      <div class="f"><label for="p-${x.id}">Pièce</label><input id="p-${x.id}" list="pieces" autocomplete="off" placeholder="Salle de bain, chambre 2…"></div>
+      <div class="f"><label for="t-${x.id}">Ce qui doit être repris</label><textarea id="t-${x.id}" placeholder="Fissure au joint entre cloison et plafond, sur 40 cm…"></textarea></div>
+      <div class="photos"></div>
+      <div class="r-act">
+        <button class="btn btn-o petit" type="button" data-photo>${ICONE_PHOTO}Prendre une photo</button>
+        <button class="btn btn-o petit" type="button" data-fichier>Ajouter photo ou PDF</button>
+        <input type="file" accept="image/*" capture="environment" hidden data-in-photo>
+        <input type="file" accept="image/*,application/pdf" multiple hidden data-in-fichier>
+      </div>`;
+    const piece = li.querySelector("input[list]"), texte = li.querySelector("textarea");
+    piece.value = x.piece; texte.value = x.texte;
+    piece.addEventListener("input", () => { x.piece = piece.value; changer(); });
+    texte.addEventListener("input", () => { x.texte = texte.value; changer(); });
+    li.querySelector("[data-photo]").addEventListener("click", () => li.querySelector("[data-in-photo]").click());
+    li.querySelector("[data-fichier]").addEventListener("click", () => li.querySelector("[data-in-fichier]").click());
+    li.querySelectorAll("input[type=file]").forEach(i => i.addEventListener("change", () => { ajouterFichiers(x, Array.from(i.files)); i.value = ""; }));
+    li.querySelector("[data-suppr]").addEventListener("click", () => {
+      if ((x.texte.trim() || x.fichiers.length) && !confirm("Supprimer cette réserve, sa description et ses photos ?")) return;
+      rec.reserves = rec.reserves.filter(y => y !== x);
+      delete attente[x.id];
+      li.remove();
+      majReserves();
+      changer();
+    });
+    li.querySelector(".photos").addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.retirer) { x.fichiers = x.fichiers.filter(id => id !== b.dataset.retirer); afficherTuiles(x); changer(); }
+      if (b.dataset.oublier) { attente[x.id] = (attente[x.id] || []).filter(t => t.n !== b.dataset.oublier); afficherTuiles(x); }
+      if (b.dataset.reessayer) { const t = (attente[x.id] || []).find(t => t.n === b.dataset.reessayer); if (t) { t.erreur = ""; afficherTuiles(x); file(() => envoyerFichier(x, t)); } }
+    });
+    afficherTuiles(x, li);
+    return li;
+  }
+  function afficherTuiles(x, li) {
+    li = li || document.querySelector(`#rc-reserves [data-id="${x.id}"]`);
+    if (!li) return;
+    const tuiles = x.fichiers.map(id => {
+      const f = fichiers[id] || {};
+      const dedans = f.type === "photo" ? (f.apercu ? `<img src="${f.apercu}" alt="Photo ${echapper(f.nom)}">` : '<span class="spin" aria-hidden="true"></span>')
+                                        : `<span class="doc">${ICONE_DOC}${echapper(String(f.nom || "Document").replace(/^Réception [\d-]+ [\dh]+ \d+ - /, ""))}</span>`;
+      return `<div class="tuile">${dedans}<button class="x" type="button" data-retirer="${echapper(id)}" aria-label="Retirer de la réserve">×</button></div>`;
+    }).concat((attente[x.id] || []).map(t => t.erreur
+      ? `<div class="tuile ko">${t.apercu ? `<img src="${t.apercu}" alt="">` : ""}<span>${echapper(t.erreur)}</span><button class="re" type="button" data-reessayer="${t.n}">Réessayer</button><button class="x" type="button" data-oublier="${t.n}" aria-label="Abandonner">×</button></div>`
+      : `<div class="tuile att">${t.apercu ? `<img src="${t.apercu}" alt="">` : ""}<span class="spin" role="img" aria-label="Envoi en cours"></span></div>`));
+    li.querySelector(".photos").innerHTML = tuiles.join("");
+  }
+
+  /* ---------- photos et PDF : réduits sur le téléphone, envoyés un par un ---------- */
+  let fileEnvoi = Promise.resolve(), nEnvoi = 0;
+  const file = tache => { fileEnvoi = fileEnvoi.then(tache, tache); return fileEnvoi; };
+  const envoisEnCours = () => Object.values(attente).some(l => l.some(t => !t.erreur));
+  function ajouterFichiers(x, liste) {
+    liste.forEach(f => {
+      const t = { n: "e" + (++nEnvoi), fichier: f, erreur: "", apercu: "" };
+      (attente[x.id] = attente[x.id] || []).push(t);
+      afficherTuiles(x);
+      file(() => envoyerFichier(x, t));
+    });
+  }
+  async function envoyerFichier(x, t) {
+    const ref = projet && projet.reference;
+    try {
+      const f = t.fichier, pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      let corps;
+      if (pdf) {
+        if (f.size > 15 * 1024 * 1024) throw new Error("PDF trop lourd (15 Mo au plus)");
+        corps = { type: "application/pdf", donnees: await enBase64(f) };
+      } else {
+        if (!t.grande) {
+          const img = await decoder(f);
+          t.grande = reduire(img, 1600, 0.82);
+          t.petite = reduire(img, 480, 0.72);
+          if (img.close) img.close();
+        }
+        t.apercu = "data:image/jpeg;base64," + t.petite;
+        afficherTuiles(x);
+        corps = { type: "image/jpeg", donnees: t.grande, vignette: t.petite };
+      }
+      const r = await appeler(Object.assign({ action: "chantier-fichier-envoi", reference: ref, nom: f.name || (pdf ? "document.pdf" : "photo.jpg") }, corps));
+      if (!r.ok) throw new Error(r.erreur || "Envoi refusé");
+      if (!projet || projet.reference !== ref) return;
+      fichiers[r.fichier.id] = Object.assign({}, r.fichier, { apercu: t.apercu });
+      attente[x.id] = (attente[x.id] || []).filter(y => y !== t);
+      if (rec.reserves.includes(x)) { x.fichiers.push(r.fichier.id); changer(); }
+      afficherTuiles(x);
+    } catch (err) {
+      t.erreur = err instanceof HorsLigne ? "Pas de réseau" : err.message;
+      afficherTuiles(x);
+    }
+  }
+  function enBase64(f) {
+    return new Promise((ok, ko) => { const l = new FileReader(); l.onload = () => ok(String(l.result).split(",")[1]); l.onerror = () => ko(new Error("Fichier illisible")); l.readAsDataURL(f); });
+  }
+  async function decoder(f) {
+    if (window.createImageBitmap) { try { return await createImageBitmap(f, { imageOrientation: "from-image" }); } catch (e) {} }
+    return new Promise((ok, ko) => {
+      const u = URL.createObjectURL(f), i = new Image();
+      i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+      i.onerror = () => { URL.revokeObjectURL(u); ko(new Error("Photo illisible")); };
+      i.src = u;
+    });
+  }
+  function reduire(img, cote, qualite) {
+    const l = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, cote / Math.max(l, h));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(l * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", qualite).split(",")[1];
+  }
+  async function chargerVignettes(ids) {
+    const manque = ids.filter(id => fichiers[id] && fichiers[id].type === "photo" && !fichiers[id].apercu);
+    const ref = projet.reference;
+    for (let i = 0; i < manque.length; i += 40) {
+      try {
+        const r = await appeler({ action: "chantier-vignettes", reference: ref, ids: manque.slice(i, i + 40) });
+        if (!r.ok || !projet || projet.reference !== ref) return;
+        Object.entries(r.vignettes).forEach(([id, b64]) => { if (fichiers[id]) fichiers[id].apercu = "data:image/jpeg;base64," + b64; });
+        if (rec && rec.signee) afficherSignee(); else (rec ? rec.reserves : []).forEach(x => afficherTuiles(x));
+      } catch (e) { return; }
+    }
+  }
+
+  /* ---------- l'enregistrement : sur le téléphone tout de suite, au programme Google 1 seconde après ---------- */
+  let minuteur = 0, envoi = null, relance = 0;
+  function etatSauve(texte, erreur, enCours) {
+    const s = $("rc-sauve");
+    if (!s) return;
+    s.className = "sauve" + (erreur ? " err" : "");
+    s.innerHTML = (enCours ? '<span class="spin" aria-hidden="true"></span>' : "") + echapper(texte);
+  }
+  function changer() {
+    version++;
+    ecrireStock(localStorage, K_BROUILLON + projet.reference, JSON.stringify({ rec, base, nonEnvoye: true }));
+    etatSauve("Modifications en cours…");
+    clearTimeout(minuteur);
+    minuteur = setTimeout(enregistrerMaintenant, 1200);
+  }
+  async function enregistrerMaintenant() {
+    clearTimeout(minuteur);
+    clearTimeout(relance);
+    if (!projet || !rec || rec.signee) return true;
+    if (envoi) { await envoi; }
+    let local = null;
+    try { local = JSON.parse(lireStock(localStorage, K_BROUILLON + projet.reference) || "null"); } catch (e) {}
+    if ((!local || !local.nonEnvoye) && base) return true;      // rien de neuf, et la réception est déjà chez le programme Google
+    const ref = projet.reference, v = version, copie = JSON.parse(JSON.stringify(rec));
+    etatSauve("Enregistrement…", false, true);
+    envoi = (async () => {
+      try {
+        const r = await appeler({ action: "chantier-reception", reference: ref, reception: copie });
+        if (r.signee) { ecrireStock(localStorage, K_BROUILLON + ref, null); if (projet && projet.reference === ref) ouvrirProjet(ref); return false; }
+        if (!r.ok) throw new Error(r.erreur || "Enregistrement refusé");
+        if (!projet || projet.reference !== ref) return true;
+        base = r.modifie;
+        if (version === v) {
+          ecrireStock(localStorage, K_BROUILLON + ref, JSON.stringify({ rec, base, nonEnvoye: false }));
+          etatSauve("Enregistrée à " + new Date(r.modifie).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h") + ".");
+        }
+        return true;
+      } catch (err) {
+        if (projet && projet.reference === ref) {
+          etatSauve(err instanceof HorsLigne ? "Pas de réseau : la saisie est gardée sur ce téléphone et sera envoyée dès le retour de la connexion." : err.message, true);
+          relance = setTimeout(enregistrerMaintenant, 20000);
+        }
+        return false;
+      }
+    })();
+    const fait = await envoi;
+    envoi = null;
+    if (fait && projet && projet.reference === ref && version !== v) return enregistrerMaintenant();
+    return fait;
+  }
+  window.addEventListener("online", () => { if (projet && rec && !rec.signee) enregistrerMaintenant(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && projet && rec && !rec.signee) enregistrerMaintenant(); });
+
+  /* ---------- la signature du client : relecture, déclaration, code reçu par e-mail ---------- */
+  const reservesSignees = () => rec.reserves.filter(x => x.texte.trim() || x.fichiers.length);
+  function verifierAvantSignature() {
+    if (envoisEnCours()) return "Des photos sont encore en cours d’envoi : attendez qu’elles soient toutes envoyées.";
+    if (Object.values(attente).some(l => l.length)) return "Une photo ou un document n’a pas pu être envoyé : réessayez-le ou retirez-le.";
+    if (!rec.representant.trim()) return "Indiquez qui représente l’entreprise.";
+    if (rec.adresse.trim().length < 5) return "Indiquez l’adresse du chantier.";
+    const rs = reservesSignees(), vide = rs.findIndex(x => x.texte.trim().length < 3);
+    if (vide >= 0) return `Décrivez la réserve n° ${rec.reserves.indexOf(rs[vide]) + 1}.`;
+    if (rs.length && (!rec.delai || rec.delai < rec.date)) return "Indiquez la date limite de levée des réserves (après la date de réception).";
+    if (!projet.email) return "Cette demande n’a pas d’adresse e-mail : le client ne peut pas recevoir de code.";
+    return "";
+  }
+  function ouvrirSignature() {
+    const manque = verifierAvantSignature();
+    if (manque) { etatSauve(manque, true); $("rc-sauve").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    const rs = reservesSignees(), n = rs.length;
+    const nbPhotos = x => { const p = x.fichiers.filter(id => fichiers[id] && fichiers[id].type === "photo").length, d = x.fichiers.length - p;
+      return [p ? pluriel(p, "photo") : "", d ? pluriel(d, "document") : ""].filter(Boolean).join(", "); };
+    const an = k => { const x = rec.date.split("-").map(Number); return new Date(x[0] + k, x[1] - 1, x[2], 12).toLocaleDateString("fr-FR"); };
+    $("sg-resume").innerHTML = `<dl>
+        <dt>Entreprise</dt><dd>Ni Isoplaq, représentée par ${echapper(rec.representant)}</dd>
+        <dt>Client</dt><dd>${echapper(projet.nom)}</dd>
+        <dt>Chantier</dt><dd>${echapper(rec.adresse)}</dd>
+        <dt>Devis</dt><dd>${projet.devis ? echapper(projet.devis.nom) + ", accepté le " + jourCourt(projet.devis.date) : "Celui de la demande " + echapper(projet.reference)}</dd>
+        <dt>Réception</dt><dd>${jourLong(rec.date)}</dd>
+      </dl>` +
+      (n ? `<p><b>${pluriel(n, "réserve")}</b>, à lever au plus tard le ${jourLong(rec.delai)} :</p><ol>` +
+           rs.map(x => `<li>${x.piece ? "<b>" + echapper(x.piece) + "</b> : " : ""}${echapper(x.texte)}${nbPhotos(x) ? ` <span class="note">(${nbPhotos(x)})</span>` : ""}</li>`).join("") + "</ol>"
+         : "<p><b>Sans réserves.</b></p>") +
+      `<p class="note">La réception fait courir les garanties : parfait achèvement jusqu’au ${an(1)}, bon fonctionnement jusqu’au ${an(2)}, décennale jusqu’au ${an(10)}.</p>`;
+    $("sg-decl").textContent = "J’ai visité les travaux avec l’entreprise et je les accepte " +
+      (n ? `avec ${n > 1 ? "les " + n + " réserves" : "la réserve"} ci-dessus, à lever au plus tard le ${jourLong(rec.delai)}` : "sans réserves") +
+      ". Je signe le procès-verbal de réception des travaux (article 1792-6 du Code civil).";
+    $("sg-accord").checked = false;
+    $("sg-nom").value = projet.nom || "";
+    $("sg-c").value = "";
+    $("sg-msg").textContent = "";
+    $("sg-1").hidden = false; $("sg-2").hidden = true; $("sg-fin").hidden = true;
+    $("signer").showModal();
+    $("signer").querySelector(".dlg-c").scrollTop = 0;
+  }
+  async function demanderCode() {
+    const m = $("sg-msg"), b = $("sg-code");
+    m.textContent = "";
+    if (!$("sg-accord").checked) { m.textContent = "Le client doit cocher la déclaration."; return; }
+    if ($("sg-nom").value.trim().length < 2) { m.textContent = "Indiquez les nom et prénom du client."; return; }
+    b.disabled = $("sg-renvoi").disabled = true;
+    try {
+      if (!(await enregistrerMaintenant())) throw new Error("La réception n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
+      const r = await appeler({ action: "chantier-reception-code", reference: projet.reference });
+      if (r.signee) { $("signer").close(); ouvrirProjet(projet.reference); return; }
+      if (!r.ok) throw new Error(r.erreur);
+      $("sg-email").textContent = r.email;
+      $("sg-1").hidden = true; $("sg-2").hidden = false;
+      $("sg-c").value = "";
+      $("sg-c").focus();
+    } catch (err) { m.textContent = err.message; }
+    finally { b.disabled = $("sg-renvoi").disabled = false; }
+  }
+  async function signer() {
+    const m = $("sg-msg"), b = $("sg-ok"), code = $("sg-c").value.replace(/\D/g, "");
+    m.textContent = "";
+    if (code.length !== 6) { m.textContent = "Le code a 6 chiffres."; return; }
+    b.disabled = true;
+    try {
+      const r = await appeler({ action: "chantier-reception-signer", reference: projet.reference, code, nom: $("sg-nom").value.trim(),
+                                accord: $("sg-accord").checked, navigateur: navigator.userAgent });
+      if (r.nouveauCode) { $("sg-1").hidden = false; $("sg-2").hidden = true; }
+      if (!r.ok) throw new Error(r.erreur);
+      ecrireStock(localStorage, K_BROUILLON + projet.reference, null);
+      projet.reception = r.reception;
+      rec = r.reception;
+      $("sg-2").hidden = true;
+      $("sg-fin").hidden = false;
+      const n = r.reception.reserves.length;
+      $("sg-fin-t").textContent = `Réception du ${jourLong(rec.date)}, ${n ? "avec " + pluriel(n, "réserve") : "sans réserves"}, signée par ${r.reception.signee.nom}. ` +
+        "Le procès-verbal en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes.";
+      afficherSignee();
+    } catch (err) { m.textContent = err.message; }
+    finally { b.disabled = false; }
+  }
+  $("sg-code").addEventListener("click", demanderCode);
+  $("sg-renvoi").addEventListener("click", () => { $("sg-1").hidden = false; $("sg-2").hidden = true; demanderCode(); });
+  $("sg-ok").addEventListener("click", signer);
+  $("sg-c").addEventListener("keydown", e => { if (e.key === "Enter") signer(); });
+  $("signer").addEventListener("click", e => { if (e.target.closest("[data-fermer]")) $("signer").close(); });
+
+  /* ---------- la réception signée : le procès-verbal ---------- */
+  function afficherSignee() {
+    const r = projet.reception;
+    rec = r;
+    const n = r.reserves.length, s = r.signee, pret = projet.pvUrl && r.pv !== "attente";
+    $("reception").innerHTML = `<div class="carte signee">
+      <h2>Réception du ${jourLong(r.date)}</h2>
+      <span class="badge${n ? " avec" : ""}">${n ? "Avec " + pluriel(n, "réserve") : "Sans réserves"}</span>
+      <p>Signée par ${echapper(s.nom)} le ${dateHeure(s.date)}, avec un code envoyé à ${echapper(s.email)}. Représentant de l’entreprise : ${echapper(r.representant)}.</p>
+      ${n ? `<p>Réserves à lever au plus tard le <b>${jourLong(r.delai)}</b>.</p>` : ""}
+      <div class="pv">${pret ? `<a class="btn btn-y" href="${echapper(projet.pvUrl)}" target="_blank" rel="noopener">${ICONE_DOC}Ouvrir le procès-verbal</a>`
+        : r.pv === "echec" ? `<p class="msg">Le procès-verbal n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
+        : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal en préparation : il arrive par e-mail dans quelques minutes.</p>`}</div>
+      ${n ? `<ol class="r-liste">${r.reserves.map(x => `<li><b>Réserve n° ${x.n}${x.piece ? " · " + echapper(x.piece) : ""}</b><p>${echapper(x.texte)}</p>` +
+          (x.fichiers.length ? `<div class="photos">${x.fichiers.map(id => { const f = fichiers[id] || {};
+            return `<div class="tuile">${f.type === "photo" ? (f.apercu ? `<img src="${f.apercu}" alt="Photo de la réserve ${x.n}">` : '<span class="spin" aria-hidden="true"></span>')
+              : `<span class="doc">${ICONE_DOC}${echapper(String(f.nom || "Document").replace(/^Réception [\d-]+ [\dh]+ \d+ - /, ""))}</span>`}</div>`; }).join("")}</div>` : "") + "</li>").join("")}</ol>` : ""}
+      <p class="note">Le procès-verbal est rangé dans le <a href="${echapper(projet.dossierUrl)}" target="_blank" rel="noopener">dossier Drive</a> de la demande ; le client le retrouve aussi sur le site, dans « Mon projet ».</p>
+    </div>`;
+    if (!pret && r.pv !== "echec") suivrePv();
+    chargerVignettes(r.reserves.flatMap(x => x.fichiers));
+  }
+  function suivrePv(k = 0) {
+    clearTimeout(suiviPv);
+    if (k >= 8) return;
+    const ref = projet.reference;
+    suiviPv = setTimeout(async () => {
+      try {
+        const r = await appeler({ action: "chantier-projet", reference: ref });
+        if (!r.ok || !projet || projet.reference !== ref || $("v-projet").hidden) return;
+        if (r.projet.pvUrl && r.projet.reception.pv !== "attente") { Object.assign(projet, r.projet); fichiers = Object.assign(r.projet.fichiers, fichiers); afficherSignee(); }
+        else suivrePv(k + 1);
+      } catch (e) { suivrePv(k + 1); }
+    }, k ? 60000 : 45000);
+  }
+
+  /* ---------- au démarrage ---------- */
+  if (!PROGRAMME) {
+    voir("v-connexion");
+    $("f-connexion").hidden = true;
+    $("msg-connexion").textContent = "Le programme Google n’est pas encore relié au site.";
+    document.querySelector("#v-connexion .intro").after($("msg-connexion"));
+  } else if (!cle) voir("v-connexion");
+  else aiguiller();
+})();
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
+Disallow: /chantier.html
 Sitemap: https://ni-isoplaq.github.io/sitemap.xml

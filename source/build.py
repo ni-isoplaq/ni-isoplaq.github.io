@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble le site à partir de source/template.html et des données de data/ :
-index.html, manifest.webmanifest, sw.js, icons/, robots.txt et sitemap.xml.
+index.html, chantier.html (l'espace chantier de l'entreprise), manifest.webmanifest, sw.js, icons/,
+robots.txt et sitemap.xml.
 
 Usage (depuis la racine du dépôt) :
     python3 source/build.py
@@ -418,6 +419,16 @@ def assembler():
     if reste_:
         raise SystemExit(f"Marques non remplacées dans le modèle : {sorted(set(reste_))}")
     (RACINE / "index.html").write_text(page, encoding="utf-8")
+
+    # l'espace chantier : une page à part, réservée à l'entreprise (code d'accès vérifié par le programme Google)
+    chantier = (SOURCE / "chantier.html").read_text(encoding="utf-8")
+    for cle_, valeur in {"nom": esc(nom), "logo_html": logo_html,
+                         "programme_json": json.dumps(formulaire, ensure_ascii=False).replace("<", "\\u003c")}.items():
+        chantier = chantier.replace("{{" + cle_ + "}}", valeur)
+    reste_ = re.findall(r"\{\{\w+\}\}", chantier)
+    if reste_:
+        raise SystemExit(f"Marques non remplacées dans chantier.html : {sorted(set(reste_))}")
+    (RACINE / "chantier.html").write_text(chantier, encoding="utf-8")
     return nom, slogan, description, site
 
 
@@ -508,7 +519,7 @@ self.addEventListener("fetch", (event) => {{
 
 
 def referencement(site):
-    robots = "User-agent: *\nAllow: /\n" + (f"Sitemap: {site}sitemap.xml\n" if site else "")
+    robots = "User-agent: *\nAllow: /\nDisallow: /chantier.html\n" + (f"Sitemap: {site}sitemap.xml\n" if site else "")
     (RACINE / "robots.txt").write_text(robots, encoding="utf-8")
     plan = RACINE / "sitemap.xml"
     if site:
@@ -523,7 +534,7 @@ def main():
     icones()
     application(nom, slogan, description)
     referencement(site)
-    print(f"Site assemblé : index.html, manifest.webmanifest, sw.js, icons/ (version {VERSION})")
+    print(f"Site assemblé : index.html, chantier.html, manifest.webmanifest, sw.js, icons/ (version {VERSION})")
 
 
 if __name__ == "__main__":

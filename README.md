@@ -12,8 +12,8 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
 
 ## Contenu du dépôt
 
-- `index.html`, `manifest.webmanifest`, `sw.js`, `icons/`, `robots.txt` : le site et l’application, **produits par
-  `source/build.py`** ; ne pas les modifier à la main.
+- `index.html`, `chantier.html`, `manifest.webmanifest`, `sw.js`, `icons/`, `robots.txt` : le site, l’espace
+  chantier et l’application, **produits par `source/build.py`** ; ne pas les modifier à la main.
 - `data/contenu.json`, `data/infos.json`, `data/agenda.json`, `data/realisations.json` : ce que le robot a lu chez Google.
 - `realisations/` : les photos des chantiers, allégées par le robot ; ne pas les modifier à la main.
 - `vendor/pdfjs/` : PDF.js (Mozilla, licence Apache 2.0), pour afficher les devis dans la page.
@@ -22,6 +22,7 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   documents, et donne au robot les photos du dossier « Photos de référence ».
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
+- `source/chantier.html` : la page de l’espace chantier (réception des travaux), réservée à l’entreprise.
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
 - `source/reglages.json` : les liens des documents Google, l’adresse du site, l’adresse du programme Google
   (`"programme_google"`), les statistiques.
@@ -230,7 +231,7 @@ Le programme Google, alors :
   du document donnerait une autre empreinte), nom, téléphone et adresse saisis, adresse e-mail vérifiée par le code,
   date et heure, choix sur le début des travaux, fin du délai de rétractation, navigateur du client ;
 - passe le statut à « Devis accepté » et remplit la colonne « Acceptation » (date, fin du délai, lien du certificat) ;
-- environ une minute après (tâche « tamponnerDevis »), établit le **devis signé** (« Accepté - Devis… ») : sur sa
+- environ une minute après (tâche « preparerDocuments »), établit le **devis signé** (« Accepté - Devis… ») : sur sa
   dernière page, en bas à droite, un **tampon « BON POUR ACCORD »** (date et heure de l’acceptation, nom et prénom,
   e-mail, téléphone, adresse postale et, à la fin, la date limite de rétractation), et une page **« Acceptation du
   devis »** ajoutée à la fin (mêmes informations, droit de rétractation et façon de l’exercer, empreinte du devis
@@ -264,6 +265,45 @@ réception prévient le client tout de suite.
 
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
+
+## Espace chantier : réception des travaux et procès-verbal
+
+Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://ni-isoplaq.github.io/chantier.html**
+(elle n’est pas dans le menu du site, et les moteurs de recherche ne la lisent pas). Elle demande le **code d’accès**
+envoyé par e-mail à l’entreprise quand on lance `installer` (« Espace chantier »). « Rester connecté » le garde sur
+le téléphone. Pour changer de code (téléphone perdu, code transmis par erreur) : dans l’éditeur Apps Script, lancer
+`nouvelleCleChantier` : le nouveau code arrive par e-mail, l’ancien ne marche plus. Le code n’est écrit nulle part
+dans le site ni dans ce dépôt (il est dans les propriétés du programme Google). Après 100 essais manqués en une heure,
+l’espace est fermé une heure.
+
+Sur le chantier, avec le client :
+
+1. choisir le projet (liste « En cours » : devis accepté ou réception commencée ; « Tous » pour les autres, un devis
+   signé sur papier par exemple) ;
+2. **Réception des travaux** : date, représentant de l’entreprise (gardé pour la fois suivante), adresse du chantier
+   (celle de l’acceptation du devis) ;
+3. **Ajouter une réserve** pour chaque défaut : la pièce, ce qui doit être repris, des **photos** (« Prendre une
+   photo » ouvre l’appareil photo ; les photos sont réduites sur le téléphone avant l’envoi) et des **documents PDF** ;
+   puis la **date limite de levée des réserves** (30 jours proposés). Sans réserve, c’est une réception sans réserves.
+   Tout s’enregistre seul ; sans réseau, la saisie reste sur le téléphone et part au retour de la connexion ;
+4. **Faire signer le procès-verbal au client** : le client relit le résumé sur le téléphone, coche la déclaration
+   (« J’ai visité les travaux avec l’entreprise et je les accepte, avec les réserves ci-dessus / sans réserves »),
+   indique ses nom et prénom, reçoit un **code à 6 chiffres** à l’adresse e-mail de sa demande et le saisit.
+   Une réception modifiée après l’envoi du code demande un nouveau code.
+
+Le programme Google, alors : statut « Réception avec réserves » (ou « Terminé » sans réserves), colonne « Réception »
+du tableau ; une minute après (tâche « preparerDocuments »), le **« PV de réception - référence.pdf »** : parties,
+travaux, réception prononcée contradictoirement (article 1792-6 du Code civil), réserves numérotées **avec leurs
+photos**, date limite de levée, dates de fin des garanties (parfait achèvement 1 an, bon fonctionnement 2 ans,
+décennale 10 ans), signatures (nom, date, adresse e-mail vérifiée par le code), empreinte SHA-256 du contenu signé. Il
+est rangé dans le dossier de la demande (photos et documents dans son sous-dossier « Chantier ») et envoyé **par
+e-mail au client et à Ni Isoplaq**. Le client le retrouve dans « Mon projet » (« Travaux réceptionnés le … », bouton
+« Procès-verbal de réception »). Si pdf-lib est indisponible deux fois, le procès-verbal est établi sans les photos.
+
+À faire et à vérifier : indiquer l’assurance décennale (assureur, numéro de contrat, zone couverte) dans
+`ASSURANCE_DECENNALE` en haut de `Code.gs` : elle s’imprime sur le procès-verbal. Faire relire le procès-verbal par un
+professionnel (CAPEB, FFB, avocat). À venir dans l’espace chantier : la visite de levée des réserves (chaque réserve
+levée, documentée et validée par le client) et les réunions de chantier.
 
 ## Nos réalisations : le dossier « Photos de référence »
 
