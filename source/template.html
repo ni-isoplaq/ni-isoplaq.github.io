@@ -439,6 +439,8 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .suivi-b .btn{min-height:44px;padding:.55rem 1rem}
 .suivi-b .btn-o{color:var(--ink)}
 .suivi-l .fin{color:var(--ink)}
+.suivi-l .fin-ok{margin-top:.35rem;padding:.55rem .75rem;border-radius:10px;background:rgb(31 143 80/.1);color:var(--ink)}
+.suivi-l .fin-ok a{color:inherit;font-weight:700;white-space:nowrap}
 .devis-ok{width:min(900px,100%);display:grid;gap:.8rem;margin:.5rem 0 0;padding:1.1rem 1.2rem 1.2rem;border:2px solid #1f8f50;border-radius:14px;background:var(--card)}
 .devis-ok h4{margin:0;font-family:var(--display);font-size:1.15rem;color:var(--ink)}
 .devis-ok>div{display:grid;gap:.8rem}
@@ -1273,7 +1275,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
         const nouveau = s.devis[0].id !== a.devisId;
         const tampon = a.tampon === "attente" ? "<span>Votre devis signé, avec le tampon « Bon pour accord », est en préparation : il arrive par e-mail dans quelques minutes (pensez à regarder les indésirables).</span>" : "";
         return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>${tampon}` +
-          (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span>Délai de rétractation terminé le ${jourLong(a.fin)}.</span>`) + rq + "</div>" +
+          (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span class="fin-ok">Le délai de rétractation de 14 jours s’est terminé le ${jourLong(a.fin)} : votre acceptation du devis est désormais définitive. Pour toute question, appelez-nous au <a href="tel:{{tel_lien}}" data-stat="appel/mon-projet">{{telephone}}</a>.</span>`) + rq + "</div>" +
           // le devis signé n'est montré qu'une fois le tampon ajouté : avant, ce serait le devis sans tampon
           '<div class="suivi-b">' + (tampon ? "" : bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y")) + bouton(s, a.certificatId, "certificat", "Certificat", tampon ? "btn-y" : "btn-o") +
           (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
