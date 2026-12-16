@@ -273,7 +273,8 @@ Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://
 (elle n’est pas dans le menu du site pour les visiteurs, et les moteurs de recherche ne la lisent pas). Sur un
 appareil où le code d’accès a été saisi, avec « Rester connecté », le menu du site affiche « Chantier » (en jaune),
 qui y mène ; « Se déconnecter » le retire. Sur iPhone, l’application installée garde sa propre mémoire, séparée de
-Safari : « Chantier » apparaît là où le code a été saisi. Elle demande le **code d’accès**
+Safari : « Chantier » apparaît là où le code a été saisi. Pour saisir le code dans l’application (qui n’a pas de barre
+d’adresse) : toucher **5 fois de suite le logo**, en haut à gauche, ouvre l’espace chantier. Elle demande le **code d’accès**
 envoyé par e-mail à l’entreprise quand on lance `installer` (« Espace chantier »). « Rester connecté » le garde sur
 le téléphone. Pour changer de code (téléphone perdu, code transmis par erreur) : dans l’éditeur Apps Script, lancer
 `nouvelleCleChantier` : le nouveau code arrive par e-mail, l’ancien ne marche plus. Le code n’est écrit nulle part

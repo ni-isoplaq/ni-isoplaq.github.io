@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Site vitrine et application installable d’une entreprise de plâtrerie, d’isolation et de rénovation intérieure. On y lit les prestations, la démarche et les atouts de l’entreprise, on l’appelle ou on lui présente son projet avec un formulaire. Bandeau bleu nuit et jaune, maison dessinée en coupe dont chaque pièce montre un métier.">
 <meta name="description" content="Ni Isoplaq : plâtrerie et cloisons, isolation et doublage, faux plafonds et aménagement intérieur, rénovation intérieure, coordination des artisans partenaires. De la première idée aux dernières finitions, donnons vie à vos envies !">
 <meta name="theme-color" content="#0e1d40">
-<meta name="version-code" content="4c21e0f287d3">
+<meta name="version-code" content="0cf2c12a9980">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -963,6 +963,14 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   lienChantier();
   addEventListener("storage", e => { if (!e.key || e.key === "ni-chantier-cle") lienChantier(); });   // connexion dans un autre onglet
   addEventListener("pageshow", lienChantier);                                                         // retour depuis l'espace chantier
+  // un accès discret, pour un appareil où le code n'est pas encore saisi : 5 touches de suite sur le logo ouvrent l'espace
+  // chantier (sur iPhone, l'application de l'écran d'accueil a sa propre mémoire, séparée de Safari, et pas de barre d'adresse)
+  let touchesLogo = [];
+  document.querySelector(".top .logo").addEventListener("click", () => {
+    const t = Date.now();
+    touchesLogo = touchesLogo.filter(x => t - x < 3000).concat(t);
+    if (touchesLogo.length >= 5) { touchesLogo = []; location.href = "chantier.html"; }
+  });
 
   /* Application installable : service worker (copie hors ligne et mises à jour) */
   if ("serviceWorker" in navigator && location.protocol === "https:") {
