@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Site vitrine et application installable d’une entreprise de plâtrerie, d’isolation et de rénovation intérieure. On y lit les prestations, la démarche et les atouts de l’entreprise, on l’appelle ou on lui présente son projet avec un formulaire. Bandeau bleu nuit et jaune, maison dessinée en coupe dont chaque pièce montre un métier.">
 <meta name="description" content="Ni Isoplaq : plâtrerie et cloisons, isolation et doublage, faux plafonds et aménagement intérieur, rénovation intérieure, coordination des artisans partenaires. De la première idée aux dernières finitions, donnons vie à vos envies !">
 <meta name="theme-color" content="#0e1d40">
-<meta name="version-code" content="63100475103f">
+<meta name="version-code" content="35e7662d6ce0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -78,8 +78,10 @@ p{margin:0}
 .alerte{background:var(--yellow);color:var(--navy);padding:.6rem max(5vw,16px);font-weight:600;text-align:center;font-size:.95rem}
 
 /* En-tête */
-.top{position:sticky;top:0;z-index:20;background:var(--band);color:var(--on-band);padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid rgba(255,255,255,.08)}
-.top .wrap{display:flex;align-items:center;gap:1.25rem;min-height:68px;padding-inline:max(5vw,16px)}
+/* la marge est autour de la colonne de 1240 px, comme pour les rubriques : sur grand écran, le menu garde toute sa place */
+.top{position:sticky;top:0;z-index:20;background:var(--band);color:var(--on-band);padding-top:env(safe-area-inset-top,0px);border-bottom:1px solid rgba(255,255,255,.08);
+  padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.top .wrap{display:flex;align-items:center;gap:1.25rem;min-height:68px}
 .logo{display:flex;align-items:center;gap:.6rem;text-decoration:none;flex:none}
 .logo svg{width:40px;height:40px}
 .logo b{font:900 1.35rem/1 var(--display);letter-spacing:-.01em;white-space:nowrap}
