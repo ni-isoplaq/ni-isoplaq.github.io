@@ -175,22 +175,30 @@ ne change pas.
 ### Gmail : un libellé par demande
 
 Dans la boîte ni.isoplaq@gmail.com, chaque demande a son **libellé**, au même nom que son dossier Drive, rangé sous un
-libellé **« Demandes du site »** : « Demandes du site › NI-261210-K7QM - Jean Dupont - Balma ». Toutes les 10 minutes
-(avec la tâche « prevenirDevis »), le programme crée le libellé des nouvelles demandes et y classe les e-mails :
+libellé **« Demandes du site »** : « Demandes du site › NI-261210-K7QM - Jean Dupont - Balma ». **Chaque minute**
+(tâche « nouveauxEmails »), le programme classe les e-mails qui viennent d’arriver ou de partir, et crée le libellé
+d’une nouvelle demande dès son premier e-mail :
 
 - ceux qui citent la **référence** de la demande, dans l’objet ou le texte : les e-mails du site (nouvelle demande,
   accusé de réception, devis, codes, procès-verbaux, comptes rendus, factures), les réponses, un artisan qui la cite ;
 - ceux **échangés avec l’adresse e-mail du client**, même sans référence ; un client qui a fait plusieurs demandes
   avec la même adresse : la plus récente.
 
-Les e-mails reçus ou envoyés avant la mise en place sont rangés aussi, quelques demandes à chaque passage. Le
+Une minute sans nouvel e-mail ne coûte qu’une recherche dans Gmail (moins d’une seconde), bien en dessous de ce que
+Google permet chaque jour. Toutes les 10 minutes (avec la tâche « prevenirDevis »), un passage complet reprend la
+dernière demi-heure, au cas où un e-mail aurait été manqué, et range les e-mails reçus ou envoyés avant la mise en
+place, quelques demandes à chaque passage. Le
 libellé garde le nom du dossier au moment de sa création : un dossier renommé ensuite garde son ancien libellé (le
 renommer à la main dans Gmail, au besoin). Une demande d’essai faite avec l’adresse de l’entreprise n’est classée que
-par sa référence. Pour arrêter le classement : `CLASSER_GMAIL = false` en haut de la partie Gmail du programme.
+par sa référence. Pour arrêter le classement : `CLASSER_GMAIL = false` en haut de la partie Gmail du programme (la
+tâche de chaque minute s’enlève alors d’elle-même).
 
 À la mise à jour qui l’ajoute, Google doit autoriser l’accès à Gmail **avant** le prochain passage de la tâche : juste
 après avoir enregistré le programme, choisir la fonction **`classerEmails`** dans la liste, **Exécuter**, puis
-**Autoriser** (comme à l’installation) ; elle crée tout de suite les libellés et commence le rangement.
+**Autoriser** (comme à l’installation) ; elle met en place la tâche de chaque minute, crée tout de suite les libellés
+et commence le rangement. Si Google bloque l’autorisation (« Cette appli est bloquée »), le faire dans une fenêtre de
+navigation privée, connecté **seulement** avec ni.isoplaq@gmail.com, et cocher **Tout sélectionner** sur l’écran des
+accès.
 
 ## Devis : le client le retrouve dans « Mon projet »
 
