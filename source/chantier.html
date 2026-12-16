@@ -168,10 +168,11 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
 
   <section id="v-connexion" hidden>
     <h1>Espace chantier</h1>
-    <p class="intro">Réservé à l’entreprise : la réception des travaux avec le client, ses réserves (photos, documents) et le procès-verbal signé avec un code reçu par e-mail.</p>
+    <p class="intro">Réservé à l’entreprise : la réception des travaux avec le client, ses réserves (photos, documents), leur levée, et les procès-verbaux signés avec un code reçu par e-mail.</p>
     <form class="carte" id="f-connexion" novalidate>
       <div class="f"><label for="cle">Code d’accès</label>
-        <input id="cle" name="cle" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required></div>
+        <input id="cle" name="cle" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="cle-aide" required>
+        <p class="note" id="cle-aide">Les 12 signes à la suite : les tirets s’ajoutent tout seuls.</p></div>
       <label class="case"><input type="checkbox" id="rester" checked><span>Rester connecté sur cet appareil</span></label>
       <button class="btn btn-y" type="submit" id="entrer">Entrer</button>
       <p class="msg" id="msg-connexion" role="alert"></p>
@@ -298,6 +299,18 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       else m.textContent = err.message;
     } finally { b.disabled = false; }
   });
+  // le code se tape sans les tirets : ils s'ajoutent tout seuls (XXXX-XXXX-XXXX), en majuscules ; un code collé est remis en forme
+  function formerCle() {
+    const champ = $("cle"), v = champ.value, curseur = champ.selectionStart == null ? v.length : champ.selectionStart;
+    const signes = v.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 12), forme = signes.replace(/(.{4})(?=.)/g, "$1-");
+    if (forme === v) return;
+    const n = Math.min(v.slice(0, curseur).replace(/[^0-9A-Za-z]/g, "").length, signes.length);
+    const position = n + Math.max(0, Math.floor((n - 1) / 4));   // après le même nombre de signes, tirets compris
+    champ.value = forme;
+    if (document.activeElement === champ) { try { champ.setSelectionRange(position, position); } catch (e) {} }
+  }
+  $("cle").addEventListener("input", e => { if (!e.isComposing) formerCle(); });
+  $("cle").addEventListener("compositionend", formerCle);       // clavier Android : une fois le mot saisi
   $("sortir").addEventListener("click", () => { if (confirm("Se déconnecter de l’espace chantier sur cet appareil ?")) deconnecter(); });
 
   /* ---------- la liste des projets ---------- */
