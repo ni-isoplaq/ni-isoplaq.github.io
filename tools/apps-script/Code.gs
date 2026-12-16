@@ -56,6 +56,12 @@
  * donne un « PV de levée des réserves » (photos avant et après), envoyé au client et à l'entreprise ; une réserve non
  * validée reste ouverte. Toutes levées : statut « Terminé ». prevenirDevis rappelle à l'entreprise, par e-mail, les
  * réserves encore ouvertes 3 jours avant la date limite de levée, puis le lendemain de cette date.
+ * Réunions de chantier : l'entreprise note l'avancement, les points (à faire par qui, pour quand) et le suivi des points
+ * des réunions précédentes ; le compte rendu en PDF est envoyé au client et à l'entreprise, colonne « Chantier ».
+ * Factures : un fichier dont le nom commence par « Facture » (PDF, Google Docs ou Sheets), posé dans le dossier Drive de la
+ * demande, peut être envoyé au client depuis l'espace chantier, seul ou joint à un compte rendu ou à un procès-verbal
+ * (la plus récente est proposée d'abord). La copie envoyée, en PDF, est rangée dans le sous-dossier « Factures envoyées » ;
+ * le client la retrouve dans « Mon projet » ; colonne « Factures ».
  * Photos et documents des réserves : dossier « Chantier » de la demande ; données : NOM_DONNEES_CHANTIER.
  */
 
@@ -393,11 +399,11 @@ function actionDevis_(d) {
   // un devis du dossier, un document de l'acceptation (devis signé, certificat, accusé de rétractation), le procès-verbal de réception
   const id = String(d.id || ""), a = lireAcceptation_(reference), c = chantierPublic_(reference);
   let fichier = tous.filter(f => f.getId() === id)[0], genre = "devis";
-  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && ((c.reception && c.reception.pvId === id) || c.levees.some(v => v.pvId === id) || (c.reunions || []).some(x => x.pvId === id))))) {
+  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && ((c.reception && c.reception.pvId === id) || c.levees.some(v => v.pvId === id) || (c.reunions || []).some(x => x.pvId === id) || (c.factures || []).some(f => f.id === id))))) {
     fichier = trouver_(() => DriveApp.getFileById(id));
     if (fichier && fichier.isTrashed()) fichier = null;
     genre = a && id === a.copieId ? "signe" : a && id === a.certificatId ? "certificat" : a && id === a.retractationId ? "retractation" :
-            c.reception && c.reception.pvId === id ? "pv" : c.levees.some(v => v.pvId === id) ? "pvl" : "cr";
+            c.reception && c.reception.pvId === id ? "pv" : c.levees.some(v => v.pvId === id) ? "pvl" : (c.reunions || []).some(x => x.pvId === id) ? "cr" : "facture";
   }
   if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
   if (d.action === "devis-remarque" && genre !== "devis") return { ok: false, erreur: "Les remarques portent sur un devis." };
@@ -414,12 +420,14 @@ function actionDevis_(d) {
       name: NOM,
       subject: NOM + " · " + { devis: "votre devis", signe: "votre devis accepté", certificat: "certificat d'acceptation de votre devis",
                                retractation: "accusé de réception de votre rétractation", pv: "procès-verbal de réception de vos travaux",
-                               pvl: "procès-verbal de levée des réserves", cr: "compte rendu de réunion de chantier" }[genre] + ", demande " + reference,
+                               pvl: "procès-verbal de levée des réserves", cr: "compte rendu de réunion de chantier",
+                               facture: "votre facture « " + doc.getName().replace(/\.pdf$/i, "") + " »" }[genre] + ", demande " + reference,
       body: ["Bonjour " + dem.nom + ",", "", { devis: "Voici votre devis", signe: "Voici votre devis accepté", certificat: "Voici le certificat d'acceptation de votre devis",
                                               retractation: "Voici l'accusé de réception de votre rétractation",
                                               pv: "Voici le procès-verbal de réception de vos travaux",
                                               pvl: "Voici le procès-verbal de levée des réserves de vos travaux",
-                                              cr: "Voici le compte rendu de réunion de chantier « " + doc.getName().replace(/\.pdf$/i, "") + " »" }[genre] +
+                                              cr: "Voici le compte rendu de réunion de chantier « " + doc.getName().replace(/\.pdf$/i, "") + " »",
+                                              facture: "Voici notre facture « " + doc.getName().replace(/\.pdf$/i, "") + " »" }[genre] +
              ", pour votre demande " + reference + ".",
              "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous en rappelant votre référence.",
              "", "À bientôt,", NOM].join("\n"),
@@ -1020,6 +1028,8 @@ function actionChantier_(d) {
   if (d.action === "chantier-reunion") return enregistrerReunion_(reference, dossier, d.reunion);
   if (d.action === "chantier-reunion-envoyer") return envoyerReunion_(reference, dem, dossier, d.reunion);
   if (d.action === "chantier-reunion-abandonner") return abandonnerReunion_(reference, dossier);
+  if (d.action === "chantier-factures") return { ok: true, facturesDossier: facturesDossier_(dossier) };
+  if (d.action === "chantier-facture-envoyer") return envoyerFacture_(reference, dem, dossier, d.id);
   return { ok: false, erreur: "Action inconnue." };
 }
 
@@ -1046,7 +1056,8 @@ function projetsChantier_() {                         // les demandes, la plus r
              devis: a && !a.retracte ? { nom: a.devisNom, date: a.date } : null,
              reception: c && c.reception ? Object.assign({ visites: (c.levees || []).length }, c.reception) : null,
              reunions: c && ((c.reunions || []).length || c.reunion) ? { n: (c.reunions || []).length, brouillon: !!c.reunion, prochaine: c.prochaine || "",
-                                                                       derniere: (c.reunions || []).length ? c.reunions[c.reunions.length - 1].date : "" } : null };
+                                                                       derniere: (c.reunions || []).length ? c.reunions[c.reunions.length - 1].date : "" } : null,
+             factures: c ? (c.factures || []).map(f => f.source).filter((s, k, t) => t.indexOf(s) === k).length : 0 };
   }).filter(Boolean).reverse().slice(0, 400);
   return { ok: true, projets: projets };
 }
@@ -1058,7 +1069,8 @@ function projet_(reference, dem, dossier) {
            date: dem.date, dossierUrl: dossier.getUrl(), pvUrl: r ? lien(r.pvId) : "",
            devis: a && !a.retracte ? { nom: a.devisNom, date: a.date, adresse: a.adresse || "", signataire: a.nom, tel: a.tel || "" } : null,
            reception: r, fichiers: c.fichiers, levee: c.levee, levees: c.levees.map(v => Object.assign({ pvUrl: lien(v.pvId) }, v)),
-           reunion: c.reunion, reunions: c.reunions.map(x => Object.assign({ pvUrl: lien(x.pvId) }, x)) };
+           reunion: c.reunion, reunions: c.reunions.map(x => Object.assign({ pvUrl: lien(x.pvId) }, x)),
+           factures: c.factures.map(f => Object.assign({ url: lien(f.copieId) }, f)), facturesDossier: facturesDossier_(dossier) };
 }
 
 /* --- les données du chantier : un fichier JSON dans le dossier de la demande, et un résumé dans les propriétés --- */
@@ -1077,6 +1089,7 @@ function lireChantier_(reference, dossier) {
   donnees.levees = donnees.levees || [];               // les visites validées par le client
   donnees.reunion = donnees.reunion || null;           // la réunion de chantier en cours de saisie
   donnees.reunions = donnees.reunions || [];           // les réunions dont le compte rendu est envoyé
+  donnees.factures = donnees.factures || [];           // les factures envoyées au client (copies dans « Factures envoyées »)
   return { fichier: fichier, donnees: donnees };
 }
 function ecrireChantier_(reference, dossier, lu) {
@@ -1095,7 +1108,8 @@ function ecrireChantier_(reference, dossier, lu) {
     levee: lu.donnees.levee ? "brouillon" : "",
     reunions: lu.donnees.reunions.map(x => ({ id: x.id, n: x.n, date: x.date, pv: x.pv || "", pvId: x.pvId || "" })),
     reunion: lu.donnees.reunion ? "brouillon" : "",
-    prochaine: (lu.donnees.reunions.length ? lu.donnees.reunions[lu.donnees.reunions.length - 1].prochaine : "") || ""
+    prochaine: (lu.donnees.reunions.length ? lu.donnees.reunions[lu.donnees.reunions.length - 1].prochaine : "") || "",
+    factures: lu.donnees.factures.slice(-30).map(f => ({ source: f.source, copieId: f.copieId, nom: f.nom, date: f.date, avec: f.avec }))
   }));
 }
 function modifierChantier_(reference, dossier, changer) {   // lire, changer, écrire, sous verrou ; changer renvoie false : rien n'est écrit
@@ -1111,14 +1125,16 @@ function modifierChantier_(reference, dossier, changer) {   // lire, changer, é
 }
 function chantierPublic_(reference) {                 // ce que « Mon projet » montre au client : comptes rendus, réception signée, levées de réserves
   const c = lireJson_(PropertiesService.getScriptProperties().getProperty("chantier:" + reference));
-  const signee = !!(c && c.reception && c.reception.etat === "signee"), reunions = (c && c.reunions) || [];
-  if (!signee && !reunions.length) return null;
+  const signee = !!(c && c.reception && c.reception.etat === "signee"), reunions = (c && c.reunions) || [], factures = (c && c.factures) || [];
+  if (!signee && !reunions.length && !factures.length) return null;
+  const dernieres = factures.filter((f, k) => !factures.slice(k + 1).some(g => g.source === f.source));   // une facture envoyée deux fois : la dernière copie
   const r = c.reception, attente = x => x === "attente" || x === "en cours";
   return { reception: signee ? { date: r.date, reserves: r.reserves, delai: r.delai, signeLe: r.signeLe, restantes: r.restantes == null ? r.reserves : r.restantes,
                                  pvId: attente(r.pv) ? "" : r.pvId, pv: attente(r.pv) ? "attente" : "" } : null,
            levees: signee ? (c.levees || []).map(v => ({ date: v.date, levees: v.levees, refus: v.refus, pvId: attente(v.pv) ? "" : v.pvId, pv: attente(v.pv) ? "attente" : "" })) : [],
            reunions: reunions.map(x => ({ n: x.n, date: x.date, pvId: attente(x.pv) ? "" : x.pvId, pv: attente(x.pv) ? "attente" : "" })),
-           prochaine: c.prochaine || "" };
+           prochaine: c.prochaine || "",
+           factures: dernieres.reverse().map(f => ({ id: f.copieId, nom: f.nom, date: f.date })) };
 }
 function sousDossier_(parent, nom) {
   const trouves = parent.getFoldersByName(nom);
@@ -1170,7 +1186,7 @@ function nettoyerReception_(r, fichiers) {
       piece: texte_(x && x.piece, 80).replace(/\s+/g, " "), texte: texte_(x && x.texte, 2000),
       fichiers: (Array.isArray(x && x.fichiers) ? x.fichiers : []).map(String).filter(id => fichiers[id]).slice(0, MAX_FICHIERS_RESERVE)
     })),
-    modifie: new Date().toISOString()
+    facture: idFacture_(r.facture), modifie: new Date().toISOString()
   };
 }
 function enregistrerReception_(reference, dossier, brouillon) {
@@ -1214,6 +1230,7 @@ function codeReception_(reference, dem, dossier) {
   if (c.reception && c.reception.signee) return { ok: true, signee: true, reception: c.reception };
   const p = receptionASigner_(reference, dem, c);
   if (p.erreur) return { ok: false, erreur: p.erreur };
+  if (c.reception.facture && !facturesDe_(dossier).factures.some(f => f.getId() === c.reception.facture)) return factureManquante_(dossier);
   if (dejaTrop_("codes-pv:" + reference, 5) || dejaTrop_("codes", 100)) return { ok: false, erreur: "Trop de codes demandés : réessayez dans une heure." };
   const code = nouveauCode_(), n = p.reserves.length;
   CacheService.getScriptCache().put("code-pv:" + reference, JSON.stringify({ code: code, empreinte: p.empreinte, essais: 0,
@@ -1248,11 +1265,11 @@ function signerReception_(reference, dem, dossier, d) {
   if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Le client doit cocher la déclaration et indiquer ses nom et prénom." };
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
-  let c;
+  let c, facture = null, manquee = false;
   try {
     const lu = lireChantier_(reference, dossier);
     c = lu.donnees;
-    if (c.reception && c.reception.signee) return { ok: true, reception: c.reception };
+    if (c.reception && c.reception.signee) return { ok: true, reception: c.reception, factures: c.factures };
     const p = receptionASigner_(reference, dem, c);
     if (p.erreur) return { ok: false, erreur: p.erreur };
     if (p.empreinte !== attendu.empreinte) {
@@ -1265,6 +1282,11 @@ function signerReception_(reference, dem, dossier, d) {
     r.signee = { id: Utilities.getUuid(), date: new Date().toISOString(), nom: nom, email: dem.email, tel: dem.tel,
                  codeEnvoye: attendu.envoye, empreinte: p.empreinte, texte: p.texte, navigateur: texte_(d.navigateur, 300) };
     r.pv = "attente";
+    if (r.facture) {                                  // la facture choisie part avec le procès-verbal ; si elle manque, la signature reste valable
+      try { facture = copierFacture_(reference, dem, dossier, r.facture, "pv"); } catch (err) { console.error("Facture " + reference + " : " + err); }
+      if (facture) c.factures.push(facture); else manquee = true;
+    }
+    delete r.facture;
     ecrireChantier_(reference, dossier, lu);
     PropertiesService.getScriptProperties().setProperty("pv:" + reference, JSON.stringify({ etat: "attente", essais: 0 }));
   } finally {
@@ -1273,8 +1295,10 @@ function signerReception_(reference, dem, dossier, d) {
   majTableau_(reference, c.reception.reserves.length ? "Réception avec réserves" : "Terminé", s => s !== "Sans suite",
               texteReception_(c, "procès-verbal en préparation"), dossier.getUrl(), "Réception");
   programmerDocuments_();
+  if (facture) majFactures_(reference, c);
   console.log("Réception signée (" + reference + ")");
-  return { ok: true, reception: c.reception };
+  return { ok: true, reception: c.reception, factures: c.factures,
+           avertissement: manquee ? "La facture choisie n'a pas pu être jointe : envoyez-la depuis la carte « Factures »." : "" };
 }
 function texteReception_(c, fin) {                    // la colonne « Réception » du tableau
   const r = c.reception, n = r.reserves.length, levees = r.reserves.filter(x => x.etat === "levee").length, reste = n - levees;
@@ -1303,7 +1327,7 @@ function nettoyerLevee_(l, c) {
                        fichiers: (Array.isArray(y.fichiers) ? y.fichiers : []).map(String).filter(id => c.fichiers[id]).slice(0, MAX_FICHIERS_RESERVE) };
   });
   return { date: jourIso_(l.date) || Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"),
-           representant: texte_(l.representant, 80).replace(/\s+/g, " "), reserves: reserves, modifie: new Date().toISOString() };
+           representant: texte_(l.representant, 80).replace(/\s+/g, " "), reserves: reserves, facture: idFacture_(l.facture), modifie: new Date().toISOString() };
 }
 function enregistrerLevee_(reference, dossier, brouillon) {
   let refus = "";
@@ -1353,6 +1377,7 @@ function codeLevee_(reference, dem, dossier, choix) {
   const c = lireChantier_(reference, dossier).donnees;
   const p = leveeASigner_(reference, dem, c, choix);
   if (p.erreur) return { ok: false, erreur: p.erreur };
+  if (c.levee.facture && !facturesDe_(dossier).factures.some(f => f.getId() === c.levee.facture)) return factureManquante_(dossier);
   if (dejaTrop_("codes-pvl:" + reference, 5) || dejaTrop_("codes", 100)) return { ok: false, erreur: "Trop de codes demandés : réessayez dans une heure." };
   const code = nouveauCode_(), n = p.reserves.length, oui = p.reserves.filter(x => x.accord).length, gardes = {};
   p.reserves.forEach(x => { gardes[x.id] = { accord: x.accord, remarque: x.remarque }; });
@@ -1377,7 +1402,7 @@ function signerLevee_(reference, dem, dossier, d) {
   if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Le client doit cocher la déclaration et indiquer ses nom et prénom." };
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
-  let c, v;
+  let c, v, facture = null, manquee = false;
   try {
     const lu = lireChantier_(reference, dossier);
     c = lu.donnees;
@@ -1396,6 +1421,10 @@ function signerLevee_(reference, dem, dossier, d) {
       if (x.accord) { y.etat = "levee"; y.levee = { visite: v.id, date: v.date }; delete y.refus; }
       else y.refus = { visite: v.id, date: v.date, remarque: x.remarque };
     });
+    if (c.levee.facture) {
+      try { facture = copierFacture_(reference, dem, dossier, c.levee.facture, "pvl:" + v.id); } catch (err) { console.error("Facture " + reference + " : " + err); }
+      if (facture) c.factures.push(facture); else manquee = true;
+    }
     c.levees.push(v);
     c.levee = null;
     ecrireChantier_(reference, dossier, lu);
@@ -1406,8 +1435,10 @@ function signerLevee_(reference, dem, dossier, d) {
   const reste = c.reception.reserves.filter(x => x.etat !== "levee").length;
   majTableau_(reference, reste ? "Réception avec réserves" : "Terminé", s => s !== "Sans suite", texteReception_(c, "PV de levée en préparation"), dossier.getUrl(), "Réception");
   programmerDocuments_();
+  if (facture) majFactures_(reference, c);
   console.log("Levée des réserves validée (" + reference + ", visite " + v.n + ")");
-  return { ok: true, reception: c.reception, levees: c.levees };
+  return { ok: true, reception: c.reception, levees: c.levees, factures: c.factures,
+           avertissement: manquee ? "La facture choisie n'a pas pu être jointe : envoyez-la depuis la carte « Factures »." : "" };
 }
 
 /* --- les procès-verbaux (réception, levée des réserves) et les comptes rendus de réunion en PDF, établis par la tâche preparerDocuments --- */
@@ -1505,7 +1536,7 @@ function donneesPv_(reference, dem, c) {              // tout ce qu'il faut pour
   return Object.assign(donneesCommunes_(reference, dem, c), {
     representant: r.representant, date: jourCourt_(r.date), dateLong: jourLong_(r.date), delai: jourCourt_(r.delai), delaiLong: r.delai ? jourLong_(r.delai) : "",
     reserves: r.reserves.map(x => ({ n: x.n, piece: x.piece, texte: x.texte, photos: photosPv_(c, x.fichiers), documents: documentsPv_(c, x.fichiers) })),
-    signature: signaturePv_(r.signee), empreinte: r.signee.empreinte, id: r.signee.id
+    signature: signaturePv_(r.signee), empreinte: r.signee.empreinte, id: r.signee.id, factures: facturesAvec_(c, "pv")
   });
 }
 function donneesLevee_(reference, dem, c, v) {        // tout ce qu'il faut pour écrire le procès-verbal de levée des réserves
@@ -1519,17 +1550,18 @@ function donneesLevee_(reference, dem, c, v) {        // tout ce qu'il faut pour
     reserves: v.reserves.map(x => ({ n: x.n, piece: x.piece, texte: x.texte, commentaire: x.commentaire, accord: x.accord, remarque: x.remarque,
                                      avant: photosPv_(c, x.fichiersReception), apres: photosPv_(c, x.fichiers), documents: documentsPv_(c, x.fichiers) })),
     restantes: r.reserves.filter(x => !levees[x.id]).map(x => ({ n: x.n, piece: x.piece, texte: x.texte })),
-    signature: signaturePv_(v.signee), empreinte: v.signee.empreinte, id: v.signee.id
+    signature: signaturePv_(v.signee), empreinte: v.signee.empreinte, id: v.signee.id, factures: facturesAvec_(c, "pvl:" + v.id)
   });
 }
 function envoyerPv_(reference, dem, dossier, t, fichier) {
-  const n = t.reserves.length, pieces = [fichier.getBlob()];
+  const n = t.reserves.length, fa = facturesJointes_(t), pieces = [fichier.getBlob()].concat(fa.pieces);
   envoyer_({
     to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
     subject: NOM + " · procès-verbal de réception de vos travaux (demande " + reference + ")",
     body: ["Bonjour " + dem.nom + ",", "",
            "Vous avez signé le " + t.signature.quand + " le procès-verbal de réception de vos travaux, " + (n ? "avec " + n + " réserve" + (n > 1 ? "s" : "") : "sans réserves") + ".",
            "Vous le trouverez en pièce jointe ; il reste aussi sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
+           fa.client, fa.client ? "" : null,
            n ? "Les réserves seront levées au plus tard le " + t.delaiLong + " : nous vous contacterons pour la visite de levée des réserves." : null,
            "La réception fait courir vos garanties : parfait achèvement jusqu'au " + t.garanties.parfait + ", bon fonctionnement jusqu'au " +
            t.garanties.biennale + ", décennale jusqu'au " + t.garanties.decennale + ".", "",
@@ -1542,11 +1574,12 @@ function envoyerPv_(reference, dem, dossier, t, fichier) {
            (n ? "avec " + n + " réserve" + (n > 1 ? "s" : "") + ", à lever au plus tard le " + t.delaiLong + "." : "sans réserves."), "",
            t.reserves.map(x => "Réserve n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte).join("\n"), "",
            "Le procès-verbal est joint, et rangé dans le dossier de la demande, avec les photos (dossier « Chantier ») :", dossier.getUrl(), "",
-           "Espace chantier, pour la levée des réserves : " + SITE + "chantier.html#" + reference].join("\n")
+           fa.entreprise, fa.entreprise ? "" : null,
+           "Espace chantier, pour la levée des réserves : " + SITE + "chantier.html#" + reference].filter(l => l !== null).join("\n")
   });
 }
 function envoyerPvLevee_(reference, dem, dossier, t, fichier) {
-  const pieces = [fichier.getBlob()], oui = t.reserves.filter(x => x.accord), non = t.reserves.filter(x => !x.accord), reste = t.restantes.length;
+  const fa = facturesJointes_(t), pieces = [fichier.getBlob()].concat(fa.pieces), oui = t.reserves.filter(x => x.accord), non = t.reserves.filter(x => !x.accord), reste = t.restantes.length;
   const numeros = l => l.map(x => "n° " + x.n + (x.piece ? " (" + x.piece + ")" : "")).join(", ");
   envoyer_({
     to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
@@ -1558,6 +1591,7 @@ function envoyerPvLevee_(reference, dem, dossier, t, fichier) {
            reste ? "Il reste " + reste + " réserve" + (reste > 1 ? "s" : "") + " à lever : nous vous recontactons pour une nouvelle visite."
                  : "Toutes les réserves notées à la réception sont maintenant levées : vos travaux sont terminés. Merci de votre confiance !", "",
            "Le procès-verbal de levée des réserves est joint ; il reste aussi sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
+           fa.client, fa.client ? "" : null,
            "Vos garanties courent depuis la réception du " + t.reception.dateLong + " : parfait achèvement jusqu'au " + t.garanties.parfait +
            ", bon fonctionnement jusqu'au " + t.garanties.biennale + ", décennale jusqu'au " + t.garanties.decennale + ".", "",
            "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous au " + TELEPHONE + ".", "", "À bientôt,", NOM].filter(l => l !== null).join("\n")
@@ -1569,7 +1603,8 @@ function envoyerPvLevee_(reference, dem, dossier, t, fichier) {
     body: [t.signature.nom + " a validé le " + t.signature.quand + " la levée des réserves (visite n° " + t.visite.n + " du " + t.visite.dateLong + ", demande " + reference + ").", "",
            t.reserves.map(x => "Réserve n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + (x.accord ? "levée validée" : "NON validée : " + x.remarque)).join("\n"), "",
            reste ? "Restent à lever (avant le " + t.reception.delaiLong + ") : " + numeros(t.restantes) + "." : "Toutes les réserves sont levées : le statut passe à « Terminé ».", "",
-           "Le procès-verbal est joint, et rangé dans le dossier de la demande :", dossier.getUrl()].join("\n")
+           fa.entreprise, fa.entreprise ? "" : null,
+           "Le procès-verbal est joint, et rangé dans le dossier de la demande :", dossier.getUrl()].filter(l => l !== null).join("\n")
   });
 }
 function pvHtml_(t) {                                 // le procès-verbal sans pdf-lib : le même texte, les photos nommées
@@ -1845,7 +1880,7 @@ function nettoyerReunion_(r, c) {
                fichiers: (Array.isArray(x && x.fichiers) ? x.fichiers : []).map(String).filter(f => c.fichiers[f]).slice(0, MAX_FICHIERS_RESERVE),
                qui: texte_(x && x.qui, 80).replace(/\s+/g, " "), pour: jourIso_(x && x.pour) };
     }),
-    suivi: suivi, prochaine: jourIso_(r.prochaine), modifie: new Date().toISOString()
+    suivi: suivi, prochaine: jourIso_(r.prochaine), facture: idFacture_(r.facture), modifie: new Date().toISOString()
   };
 }
 function enregistrerReunion_(reference, dossier, brouillon) {
@@ -1859,7 +1894,7 @@ function abandonnerReunion_(reference, dossier) {
 function envoyerReunion_(reference, dem, dossier, brouillon) {
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
-  let c, r;
+  let c, r, facture = null;
   try {
     const lu = lireChantier_(reference, dossier);
     c = lu.donnees;
@@ -1872,11 +1907,17 @@ function envoyerReunion_(reference, dem, dossier, brouillon) {
     if (!b.representant) return { ok: false, erreur: "Indiquez qui représente l'entreprise." };
     const suivis = pointsOuverts_(c).filter(o => b.suivi[o.point.id] && (b.suivi[o.point.id].fait || b.suivi[o.point.id].commentaire));
     if (!points.length && b.avancement.length < 3 && !suivis.length) return { ok: false, erreur: "Le compte rendu est vide : notez l'avancement ou au moins un point." };
+    if (b.facture && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dem.email)) return { ok: false, erreur: "La demande n'a pas d'adresse e-mail valable : la facture ne peut pas être envoyée. Décochez « Joindre une facture »." };
     r = { id: Utilities.getUuid(), n: c.reunions.length + 1, date: b.date, representant: b.representant, participants: b.participants, adresse: b.adresse,
           avancement: b.avancement, points: points.map((x, k) => Object.assign({ n: k + 1 }, x)), prochaine: b.prochaine,
           suivi: suivis.map(o => ({ id: o.point.id, reunion: o.reunion.n, point: o.point.n, piece: o.point.piece, texte: o.point.texte, qui: o.point.qui,
                                     pour: o.point.pour, fait: b.suivi[o.point.id].fait, commentaire: b.suivi[o.point.id].commentaire })),
           envoyee: { date: new Date().toISOString(), email: dem.email || "" }, pv: "attente" };
+    if (b.facture) {
+      facture = copierFacture_(reference, dem, dossier, b.facture, "cr:" + r.id);
+      if (!facture) return factureManquante_(dossier);
+      c.factures.push(facture);
+    }
     r.suivi.filter(x => x.fait).forEach(x => {
       const o = pointsOuverts_(c).find(y => y.point.id === x.id);
       if (o) o.point.fait = { reunion: r.id, n: r.n, date: r.date, commentaire: x.commentaire };
@@ -1890,9 +1931,10 @@ function envoyerReunion_(reference, dem, dossier, brouillon) {
   }
   const avant = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté"];
   majTableau_(reference, "Travaux en cours", s => avant.indexOf(s) >= 0, texteChantier_(c, "compte rendu en préparation"), dossier.getUrl(), "Chantier");
+  if (facture) majFactures_(reference, c);
   programmerDocuments_();
   console.log("Compte rendu de réunion de chantier (" + reference + ", réunion " + r.n + ")");
-  return { ok: true, reunions: c.reunions };
+  return { ok: true, reunions: c.reunions, factures: c.factures };
 }
 function texteChantier_(c, fin) {                     // la colonne « Chantier » du tableau
   const rs = c.reunions || [], der = rs[rs.length - 1];
@@ -1909,11 +1951,11 @@ function donneesCr_(reference, dem, c, r) {           // tout ce qu'il faut pour
     suivi: r.suivi.map(x => ({ titre: "Réunion n° " + x.reunion + ", point n° " + x.point + (x.piece ? " · " + x.piece : ""), texte: x.texte, action: qui(x),
                                fait: x.fait, commentaire: x.commentaire })),
     prochaine: r.prochaine ? jourLong_(r.prochaine) : "",
-    ouverts: pointsOuverts_(c).filter(o => o.reunion.n <= r.n).length
+    ouverts: pointsOuverts_(c).filter(o => o.reunion.n <= r.n).length, factures: facturesAvec_(c, "cr:" + r.id)
   });
 }
 function envoyerCr_(reference, dem, dossier, t, fichier) {
-  const pieces = [fichier.getBlob()], actions = t.points.filter(x => x.action);
+  const fa = facturesJointes_(t), pieces = [fichier.getBlob()].concat(fa.pieces), actions = t.points.filter(x => x.action);
   const avecEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t.reunion.email);
   if (avecEmail) envoyer_({
     to: t.reunion.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
@@ -1922,6 +1964,7 @@ function envoyerCr_(reference, dem, dossier, t, fichier) {
            "Voici le compte rendu de la réunion de chantier du " + t.reunion.dateLong + " (réunion n° " + t.reunion.n + "), en pièce jointe.",
            actions.length ? "\nÀ faire :\n" + actions.map(x => "- " + (x.piece ? x.piece + " : " : "") + x.texte + " (" + x.action.replace(/^À faire par /, "") + ")").join("\n") : null,
            t.prochaine ? "\nProchaine réunion : " + t.prochaine + "." : null, "",
+           fa.client, fa.client ? "" : null,
            "Si vous avez une remarque sur ce compte rendu, répondez simplement à cet e-mail.",
            "Il reste aussi sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
            "À bientôt,", NOM + " · " + TELEPHONE].filter(l => l !== null).join("\n")
@@ -1931,10 +1974,11 @@ function envoyerCr_(reference, dem, dossier, t, fichier) {
     subject: reference + " · Compte rendu de chantier n° " + t.reunion.n + (avecEmail ? " envoyé à " + dem.nom : " (pas envoyé : demande sans adresse e-mail)"),
     body: ["Réunion de chantier n° " + t.reunion.n + " du " + t.reunion.dateLong + " (demande " + reference + ", " + dem.nom + "), compte rendu établi par " + t.representant + ".",
            avecEmail ? "Il a été envoyé à " + t.reunion.email + "." : "La demande n'a pas d'adresse e-mail : envoyez-le vous-même au client.", "",
-           t.points.map(x => "Point n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte + (x.action ? " (" + x.action + ")" : "")).join("\n"),
-           t.ouverts ? "\nPoints encore à faire, toutes réunions confondues : " + t.ouverts + "." : "", "",
+           t.points.length ? t.points.map(x => "Point n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte + (x.action ? " (" + x.action + ")" : "")).join("\n") + "\n" : null,
+           t.ouverts ? "Points encore à faire, toutes réunions confondues : " + t.ouverts + ".\n" : null,
+           fa.entreprise ? fa.entreprise + "\n" : null,
            "Le compte rendu est joint, et rangé dans le dossier de la demande :", dossier.getUrl(), "",
-           "Espace chantier : " + SITE + "chantier.html#" + reference].join("\n")
+           "Espace chantier : " + SITE + "chantier.html#" + reference].filter(l => l !== null).join("\n")
   });
 }
 function crHtml_(t) {                                 // le compte rendu sans pdf-lib : le même texte, les photos nommées
@@ -1996,6 +2040,108 @@ async function crPdf_(PDFLib, t) {                    // le compte rendu de réu
            (t.reunion.email ? " au maître de l'ouvrage (" + t.reunion.email + ")" : "") + ". Pour toute remarque, répondre à l'e-mail qui l'accompagne.", m.police, 9.5, m.gris);
   return m.finir("Compte rendu de chantier · demande " + t.reference + " · réunion n° " + t.reunion.n, "Compte rendu de réunion de chantier - " + t.reference,
                  "Réunion de chantier n° " + t.reunion.n + " du " + t.reunion.date, t.site);
+}
+
+/* --- les factures ---
+   L'entreprise dépose ses factures à la main dans le dossier Drive de la demande, avec un nom qui commence par « Facture »
+   (PDF, Google Docs ou Google Sheets). Depuis l'espace chantier, elle en envoie une au client : seule (carte « Factures »),
+   ou jointe à un compte rendu de réunion ou à un procès-verbal. La facture envoyée est copiée en PDF dans le sous-dossier
+   « Factures envoyées » : le client retrouve dans « Mon projet » exactement ce qu'il a reçu, même si l'original change. */
+const DOSSIER_FACTURES = "Factures envoyées";
+const TYPES_FACTURE = /^(application\/pdf|application\/vnd\.google-apps\.(document|spreadsheet))$/;
+const MAX_FACTURE = 10 * 1024 * 1024;
+function idFacture_(x) { return String(x || "").replace(/[^\w-]/g, "").slice(0, 100); }
+function facturesDe_(dossier) {                       // les fichiers « Facture… » du dossier, la plus récente d'abord ; les autres types à part
+  const liste = [], autres = [];
+  const fichiers = dossier.getFiles();
+  while (fichiers.hasNext()) {
+    const f = fichiers.next();
+    if (f.isTrashed() || !/^\s*facture/i.test(f.getName())) continue;
+    (TYPES_FACTURE.test(f.getMimeType()) ? liste : autres).push(f);
+  }
+  return { factures: liste.sort((a, b) => b.getLastUpdated() - a.getLastUpdated()), autres: autres.map(f => f.getName()) };
+}
+function facturesDossier_(dossier) {                  // pour l'espace chantier : les factures à choisir
+  const t = facturesDe_(dossier);
+  return { factures: t.factures.slice(0, 50).map(f => ({ id: f.getId(), nom: f.getName().replace(/\.pdf$/i, ""), maj: f.getLastUpdated().toISOString() })),
+           autres: t.autres.slice(0, 10) };
+}
+function factureManquante_(dossier) {
+  return { ok: false, erreur: "La facture choisie n'est plus dans le dossier Drive du client : actualisez la liste, ou décochez « Joindre une facture ».",
+           facturesDossier: facturesDossier_(dossier) };
+}
+function copierFacture_(reference, dem, dossier, id, avec) {   // la facture choisie, en PDF, copiée dans « Factures envoyées » ; null si elle n'est plus là
+  const f = id && facturesDe_(dossier).factures.find(x => x.getId() === id);
+  if (!f) return null;
+  const blob = documentDevis_(f, reference), octets = blob.getBytes();
+  if (octets.length > MAX_FACTURE) throw new Error("La facture « " + f.getName() + " » est trop lourde pour être envoyée par e-mail (plus de 10 Mo).");
+  const empreinte = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, octets)), date = new Date();
+  const copie = sousDossier_(dossier, DOSSIER_FACTURES).createFile(blob);
+  copie.setDescription("Facture envoyée à " + dem.nom + " (" + dem.email + ") le " + quand_(date) + ", demande " + reference +
+                       ". Original : " + f.getName() + ". Empreinte SHA-256 : " + empreinte);
+  return { id: Utilities.getUuid().slice(0, 8), source: id, copieId: copie.getId(), nom: f.getName().replace(/\.pdf$/i, ""), date: date.toISOString(),
+           email: dem.email, avec: avec || "", empreinte: empreinte };
+}
+function avecFacture_(c, avec) {                      // « avec le compte rendu de réunion n° 2 »…
+  if (avec === "pv") return "avec le procès-verbal de réception";
+  const m = /^(pvl|cr):(.+)$/.exec(avec || "");
+  if (!m) return "";
+  const x = (m[1] === "pvl" ? c.levees || [] : c.reunions || []).find(y => y.id === m[2]);
+  return m[1] === "pvl" ? "avec le procès-verbal de levée des réserves" + (x ? " (visite n° " + x.n + ")" : "") : "avec le compte rendu de réunion" + (x ? " n° " + x.n : "");
+}
+function texteFactures_(c) {                          // la colonne « Factures » du tableau
+  const l = c.factures || [], der = l[l.length - 1];
+  if (!der) return "";
+  const n = l.map(f => f.source).filter((s, k, t) => t.indexOf(s) === k).length;
+  return n + " facture" + (n > 1 ? "s" : "") + " envoyée" + (n > 1 ? "s" : "") + " · dernière : « " + der.nom + " » le " +
+         Utilities.formatDate(new Date(der.date), "Europe/Paris", "dd/MM/yyyy") + (der.avec ? " (" + avecFacture_(c, der.avec) + ")" : "");
+}
+function majFactures_(reference, c) {
+  const l = c.factures || [], der = l[l.length - 1];
+  if (der) majTableau_(reference, "", () => false, texteFactures_(c), "https://drive.google.com/file/d/" + der.copieId + "/view", "Factures");
+}
+function envoyerFacture_(reference, dem, dossier, id) {   // une facture seule, depuis la carte « Factures »
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dem.email)) return { ok: false, erreur: "La demande n'a pas d'adresse e-mail valable : la facture ne peut pas être envoyée par le site." };
+  id = idFacture_(id);
+  if (!id) return { ok: false, erreur: "Choisissez la facture à envoyer." };
+  if (dejaTrop_("factures:" + reference, 10, true)) return { ok: false, erreur: "Beaucoup de factures envoyées pour ce projet en une heure : réessayez plus tard." };
+  const f = copierFacture_(reference, dem, dossier, id, "");
+  if (!f) return Object.assign(factureManquante_(dossier), { erreur: "Cette facture n'est plus dans le dossier Drive du client : actualisez la liste." });
+  const copie = DriveApp.getFileById(f.copieId), pieces = [copie.getBlob()];
+  try {
+    MailApp.sendEmail({
+      to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
+      subject: NOM + " · votre facture « " + f.nom + " » (demande " + reference + ")",
+      body: ["Bonjour " + dem.nom + ",", "",
+             "Veuillez trouver ci-joint notre facture « " + f.nom + " » pour vos travaux (demande " + reference + ").",
+             "Elle reste aussi disponible sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
+             "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous au " + TELEPHONE + ".", "", "À bientôt,", NOM].join("\n")
+    });
+  } catch (err) {
+    trouver_(() => copie.setTrashed(true));
+    console.error("Facture " + reference + " : " + err);
+    return { ok: false, erreur: "L'e-mail n'est pas parti (" + String(err && err.message || err).slice(0, 120) + ") : réessayez plus tard." };
+  }
+  dejaTrop_("factures:" + reference, 10);
+  const c = modifierChantier_(reference, dossier, c => { c.factures.push(f); });
+  envoyer_({
+    to: DESTINATAIRE, replyTo: dem.email, name: NOM + " · site", attachments: pieces,
+    subject: reference + " · Facture « " + f.nom + " » envoyée à " + dem.nom,
+    body: ["La facture « " + f.nom + " » a été envoyée le " + quand_(new Date(f.date)) + " à " + dem.nom + " (" + dem.email + "), demande " + reference + ".", "",
+           "La copie envoyée est jointe, et rangée dans le dossier de la demande (sous-dossier « " + DOSSIER_FACTURES + " ») :", dossier.getUrl(), "",
+           "Le client la retrouve aussi sur le site, rubrique « Mon projet »."].join("\n")
+  });
+  majFactures_(reference, c);
+  console.log("Facture envoyée (" + reference + ", " + f.nom + ")");
+  return { ok: true, facture: f, factures: c.factures };
+}
+function facturesAvec_(c, avec) { return (c.factures || []).filter(f => f.avec === avec).map(f => ({ nom: f.nom, copieId: f.copieId })); }
+function facturesJointes_(t) {                        // les factures jointes à un procès-verbal ou à un compte rendu : pièces et phrases des e-mails
+  const l = (t.factures || []).map(f => ({ nom: f.nom, fichier: trouver_(() => DriveApp.getFileById(f.copieId)) })).filter(x => x.fichier && !x.fichier.isTrashed());
+  const noms = l.map(x => "« " + x.nom + " »").join(", "), s = l.length > 1;
+  return { pieces: l.map(x => x.fichier.getBlob()),
+           client: l.length ? "Vous trouverez aussi " + (s ? "nos factures " : "notre facture ") + noms + " en pièce jointe." : null,
+           entreprise: l.length ? "Facture" + (s ? "s" : "") + " jointe" + (s ? "s" : "") + " pour le client : " + noms + "." : null };
 }
 
 /* --- rappel à l'entreprise : des réserves encore ouvertes à 3 jours de la date limite de levée, puis le lendemain de cette date --- */

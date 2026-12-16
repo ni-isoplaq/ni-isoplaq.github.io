@@ -54,10 +54,10 @@ main>section{display:grid;gap:16px}
 .btn:disabled{opacity:.55;cursor:wait}
 .btn svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .lien{background:none;border:0;padding:.4rem 0;font:600 .95rem/1.2 var(--text);text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:inherit;min-height:44px}
-.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
 .f{display:grid;gap:.35rem}
 .f label{font-weight:600;font-size:.95rem}
-input,textarea{font:16px/1.4 var(--text);color:var(--ink);background:var(--field);border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:10px;padding:.65rem .8rem;min-height:48px;width:100%}
+input,textarea,select{font:16px/1.4 var(--text);color:var(--ink);background:var(--field);border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:10px;padding:.65rem .8rem;min-height:48px;width:100%}
 textarea{min-height:96px;resize:vertical}
 input[type=date]{min-width:11em}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:14px}
@@ -186,6 +186,11 @@ textarea.court{min-height:64px}
 .ev-c{padding:2px 14px 14px;display:grid;gap:12px}
 .j-liste{margin:0;padding:0;list-style:none;display:grid;gap:10px}
 .j-liste li{display:grid;gap:6px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+/* factures */
+.facture-z{display:grid;gap:10px;padding:12px;border-radius:12px;border:1.5px dashed color-mix(in srgb,var(--ink) 28%,transparent)}
+.facture-c{display:grid;gap:10px}
+.facture-c .btn{width:100%}
+.ev.fa{border-left-color:light-dark(var(--navy),#8fa8e0)}
 </style>
 </head>
 <body>
@@ -197,7 +202,7 @@ textarea.court{min-height:64px}
 
   <section id="v-connexion" hidden>
     <h1>Espace chantier</h1>
-    <p class="intro">Réservé à l’entreprise : les réunions de chantier et leurs comptes rendus, la réception des travaux avec le client, ses réserves (photos, documents), leur levée, et les procès-verbaux signés avec un code reçu par e-mail.</p>
+    <p class="intro">Réservé à l’entreprise : les réunions de chantier et leurs comptes rendus, la réception des travaux avec le client, ses réserves (photos, documents), leur levée, les procès-verbaux signés avec un code reçu par e-mail, et l’envoi des factures.</p>
     <form class="carte" id="f-connexion" novalidate>
       <div class="f"><label for="cle">Code d’accès</label>
         <input id="cle" name="cle" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="cle-aide" required>
@@ -224,6 +229,7 @@ textarea.court{min-height:64px}
     <div id="fiche"></div>
     <div id="reunions"></div>
     <div id="reception"></div>
+    <div id="factures"></div>
     <div id="reunion"></div>
     <div id="journal"></div>
   </section>
@@ -351,10 +357,10 @@ textarea.court{min-height:64px}
   const termine = p => p.reception && p.reception.etat === "signee" && !aLever(p.reception);   // réceptionné, sans réserve à lever
   const enCours = p => !termine(p) && (p.devis || p.reception || p.reunions || /accept|travaux|réception/i.test(p.statut));
   function reunionsProjet(p) {                       // sous l'état : les réunions de chantier du projet
-    const ru = p.reunions;
-    if (!ru) return "";
+    const ru = p.reunions || {};
     const t = [ru.n ? pluriel(ru.n, "réunion") + " de chantier, la dernière le " + jourCourt(ru.derniere) : "", ru.brouillon ? "réunion en cours de saisie" : "",
-               ru.prochaine && ru.prochaine >= jourIso() ? "prochaine le " + jourCourt(ru.prochaine) : ""].filter(Boolean).join(" · ");
+               ru.prochaine && ru.prochaine >= jourIso() ? "prochaine le " + jourCourt(ru.prochaine) : "", p.factures ? accorde(p.factures, "facture", "envoyée") : ""].filter(Boolean).join(" · ");
+    if (!t) return "";
     return `<span class="meta">${t.charAt(0).toUpperCase() + t.slice(1)}</span>`;
   }
   function etatProjet(p) {
@@ -457,7 +463,8 @@ textarea.court{min-height:64px}
     clearTimeout(suiviPv);
     voir("v-projet");
     $("retour").textContent = sous ? "← Retour au projet" : "← Tous les projets";
-    ["reunions", "reception", "reunion", "journal"].forEach(id => { $(id).innerHTML = ""; });
+    ["reunions", "reception", "factures", "reunion", "journal"].forEach(id => { $(id).innerHTML = ""; });
+    choixFactures = {};
     if (deja) { afficherProjet(deja); return; }          // le projet déjà chargé : la réunion s'ouvre tout de suite
     $("fiche").innerHTML = '<div class="charge"><span class="spin" aria-hidden="true"></span>Chargement du projet…</div>';
     try {
@@ -485,19 +492,22 @@ textarea.court{min-height:64px}
       (d ? `<p class="devis">Devis accepté le ${dateHeure(d.date)} par ${echapper(d.signataire)} : ${echapper(d.nom)}${d.adresse ? "<br>" + echapper(d.adresse) : ""}</p>`
          : `<p class="devis sans">Pas de devis accepté sur le site (devis signé sur papier ?) : la réception reste possible.</p>`) + "</div>";
     afficherReunions();
+    afficherFactures();
     const r = p.reception;
     if (r && r.signee) { ecrireStock(localStorage, K_BROUILLON + p.reference, null); afficherSignee(); return; }
     // le brouillon de ce téléphone, s'il n'a pas pu être envoyé, l'emporte sur celui du programme Google
     let local = null;
     try { local = JSON.parse(lireStock(localStorage, K_BROUILLON + p.reference) || "null"); } catch (e) {}
-    const depuisServeur = r ? { date: r.date, representant: r.representant, adresse: r.adresse, delai: r.delai, reserves: r.reserves.map(x => ({ id: x.id, piece: x.piece, texte: x.texte, fichiers: x.fichiers.slice() })) } : null;
+    const depuisServeur = r ? { date: r.date, representant: r.representant, adresse: r.adresse, delai: r.delai, facture: r.facture || "",
+                                reserves: r.reserves.map(x => ({ id: x.id, piece: x.piece, texte: x.texte, fichiers: x.fichiers.slice() })) } : null;
     if (local && local.nonEnvoye && (!r || !local.base || local.base === r.modifie)) {
       rec = local.rec;
       rec.reserves.forEach(x => { x.fichiers = x.fichiers.filter(id => fichiers[id]); });
     } else {
       rec = depuisServeur || { date: jourIso(), representant: lireStock(localStorage, K_REP) || "", adresse: (d && d.adresse) || [p.cp, p.commune].filter(Boolean).join(" "),
-                               delai: plusJours(jourIso(), 30), reserves: [] };
+                               delai: plusJours(jourIso(), 30), reserves: [], facture: "" };
     }
+    rec.facture = rec.facture || "";
     base = r ? r.modifie : "";
     version = 0;
     afficherFormulaire();
@@ -524,6 +534,7 @@ textarea.court{min-height:64px}
       <ol class="reserves" id="rc-reserves"></ol>
       <button class="btn btn-o ajout" type="button" id="rc-ajout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter une réserve</button>
       <div class="f" id="rc-delai-f"><label for="rc-delai">Réserves à lever au plus tard le</label><input type="date" id="rc-delai"></div>
+      ${htmlChoixFacture("rc", "Joindre une facture au procès-verbal")}
       <p class="sauve" id="rc-sauve" aria-live="polite"></p>
       <div class="signer-z">
         <button class="btn btn-y" type="button" id="rc-signer">Faire signer le procès-verbal au client</button>
@@ -549,6 +560,7 @@ textarea.court{min-height:64px}
       $("rc-reserves").lastElementChild.querySelector("input").focus();
     });
     $("rc-signer").addEventListener("click", ouvrirSignature);
+    brancherChoixFacture("rc", rec, changer);
     rec.reserves.forEach(x => $("rc-reserves").append(carteReserve(x)));
     majReserves();
   }
@@ -777,7 +789,7 @@ textarea.court{min-height:64px}
     if (vide >= 0) return `Décrivez la réserve n° ${rec.reserves.indexOf(rs[vide]) + 1}.`;
     if (rs.length && (!rec.delai || rec.delai < rec.date)) return "Indiquez la date limite de levée des réserves (après la date de réception).";
     if (!projet.email) return "Cette demande n’a pas d’adresse e-mail : le client ne peut pas recevoir de code.";
-    return "";
+    return verifierFacture("rc", rec);
   }
   let modeSignature = "reception";                  // le dialogue sert à la réception et aux visites de levée
   function preparerDialogue(levee) {
@@ -814,7 +826,8 @@ textarea.court{min-height:64px}
       (n ? `<p><b>${pluriel(n, "réserve")}</b>, à lever au plus tard le ${jourLong(rec.delai)} :</p><ol>` +
            rs.map(x => `<li>${x.piece ? "<b>" + echapper(x.piece) + "</b> : " : ""}${echapper(x.texte)}${nbPhotos(x) ? ` <span class="note">(${nbPhotos(x)})</span>` : ""}</li>`).join("") + "</ol>"
          : "<p><b>Sans réserves.</b></p>") +
-      `<p class="note">La réception fait courir les garanties : parfait achèvement jusqu’au ${an(1)}, bon fonctionnement jusqu’au ${an(2)}, décennale jusqu’au ${an(10)}.</p>`;
+      `<p class="note">La réception fait courir les garanties : parfait achèvement jusqu’au ${an(1)}, bon fonctionnement jusqu’au ${an(2)}, décennale jusqu’au ${an(10)}.</p>` +
+      (nomFacture(rec) ? `<p class="note">La facture « ${echapper(nomFacture(rec))} » sera envoyée avec le procès-verbal.</p>` : "");
     $("sg-decl").textContent = "J’ai visité les travaux avec l’entreprise et je les accepte " +
       (n ? `avec ${n > 1 ? "les " + n + " réserves" : "la réserve"} ci-dessus, à lever au plus tard le ${jourLong(rec.delai)}` : "sans réserves") +
       ". Je signe le procès-verbal de réception des travaux (article 1792-6 du Code civil).";
@@ -832,6 +845,7 @@ textarea.court{min-height:64px}
       if (!(await enregistrerMaintenant(true))) throw new Error((levee ? "La levée des réserves" : "La réception") + " n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
       const r = await appeler(levee ? { action: "chantier-levee-code", reference: projet.reference, choix } : { action: "chantier-reception-code", reference: projet.reference });
       if (!levee && r.signee) { $("signer").close(); ouvrirProjet(projet.reference); return; }
+      if (r.facturesDossier) majFacturesDossier(r.facturesDossier);
       if (!r.ok) throw new Error(r.erreur);
       $("sg-email").textContent = r.email;
       if (levee) $("sg-choix").disabled = true;           // les réponses sont celles du code envoyé
@@ -853,14 +867,18 @@ textarea.court{min-height:64px}
       if (!r.ok) throw new Error(r.erreur);
       if (levee) { leveeValidee(r); return; }
       ecrireStock(localStorage, K_BROUILLON + projet.reference, null);
+      const jointe = (r.factures || []).find(f => f.avec === "pv");
       projet.reception = r.reception;
+      if (r.factures) projet.factures = r.factures;
       rec = r.reception;
       $("sg-2").hidden = true;
       $("sg-fin").hidden = false;
       const n = r.reception.reserves.length;
       $("sg-fin-t").textContent = `Réception du ${jourLong(rec.date)}, ${n ? "avec " + pluriel(n, "réserve") : "sans réserves"}, signée par ${r.reception.signee.nom}. ` +
-        "Le procès-verbal en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes.";
+        "Le procès-verbal en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes" + (jointe ? `, avec la facture « ${jointe.nom} ».` : ".") +
+        (r.avertissement ? " " + r.avertissement : "");
       afficherSignee();
+      afficherFactures();
     } catch (err) { m.textContent = err.message; }
     finally { b.disabled = false; }
   }
@@ -918,6 +936,7 @@ textarea.court{min-height:64px}
         <div class="f"><label for="lv-rep">Représentant de l’entreprise</label><input id="lv-rep" autocomplete="name" placeholder="Prénom Nom"></div>
       </div>
       <ol class="reserves" id="lv-reserves"></ol>
+      ${htmlChoixFacture("lv", "Joindre une facture au procès-verbal de levée")}
       <p class="sauve" id="lv-sauve" aria-live="polite"></p>
       <div class="signer-z">
         <button class="btn btn-y" type="button" id="lv-signer">Faire valider la levée par le client</button>
@@ -931,8 +950,9 @@ textarea.court{min-height:64px}
     try { local = JSON.parse(lireStock(localStorage, cleBrouillon()) || "null"); } catch (e) {}
     const garder = local && local.nonEnvoye && local.rec && local.visites === nv && (!l || !local.base || local.base === l.modifie);
     if (garder) lev = local.rec;
-    else if (l) lev = { date: l.date, representant: l.representant, reserves: {} };
-    else lev = { date: jourIso(), representant: lireStock(localStorage, K_REP) || projet.reception.representant || "", reserves: {} };
+    else if (l) lev = { date: l.date, representant: l.representant, reserves: {}, facture: l.facture || "" };
+    else lev = { date: jourIso(), representant: lireStock(localStorage, K_REP) || projet.reception.representant || "", reserves: {}, facture: "" };
+    lev.facture = lev.facture || "";
     if (!garder && l) Object.entries(l.reserves).forEach(([id, y]) => { lev.reserves[id] = { id, propose: true, commentaire: y.commentaire, fichiers: y.fichiers.slice() }; });
     const reserves = {};
     ouvertes.forEach(x => {
@@ -945,7 +965,7 @@ textarea.court{min-height:64px}
     version = 0;
     return garder;
   }
-  const copieLevee = () => ({ date: lev.date, representant: lev.representant, reserves: Object.fromEntries(Object.values(lev.reserves).filter(y => y.propose)
+  const copieLevee = () => ({ date: lev.date, representant: lev.representant, facture: lev.facture || "", reserves: Object.fromEntries(Object.values(lev.reserves).filter(y => y.propose)
     .map(y => [y.id, { commentaire: y.commentaire, fichiers: y.fichiers.slice() }])) });
   function brancherLevee(ouvertes) {
     const deCeTelephone = preparerLevee(ouvertes);
@@ -955,6 +975,7 @@ textarea.court{min-height:64px}
     $("lv-rep").addEventListener("input", e => { lev.representant = e.target.value; ecrireStock(localStorage, K_REP, lev.representant.trim()); changer(); });
     ouvertes.forEach(x => $("lv-reserves").append(carteLeveeReserve(x)));
     $("lv-signer").addEventListener("click", ouvrirValidation);
+    brancherChoixFacture("lv", lev, changer);
     if (deCeTelephone) changer();
     else if (projet.levee) etatSauve("Enregistrée le " + dateHeure(projet.levee.modifie) + ".");
   }
@@ -997,7 +1018,7 @@ textarea.court{min-height:64px}
     const vide = ps.find(x => lev.reserves[x.id].commentaire.trim().length < 3);
     if (vide) return `Décrivez les travaux réalisés pour la réserve n° ${vide.n}.`;
     if (!projet.email) return "Cette demande n’a pas d’adresse e-mail : le client ne peut pas recevoir de code.";
-    return "";
+    return verifierFacture("lv", lev);
   }
   function ouvrirValidation() {
     const manque = verifierLevee();
@@ -1023,7 +1044,8 @@ textarea.court{min-height:64px}
           <label class="opt"><input type="radio" name="ch-${echapper(x.id)}" value="non">Je ne valide pas</label>
         </div>
         <div class="f" data-rq hidden><label for="rq-${echapper(x.id)}">Pourquoi ? Votre remarque figure au procès-verbal.</label><textarea id="rq-${echapper(x.id)}" maxlength="500"></textarea></div>
-      </div>`; }).join("")}</fieldset>`;
+      </div>`; }).join("")}</fieldset>` +
+      (nomFacture(lev) ? `<p class="note">La facture « ${echapper(nomFacture(lev))} » sera envoyée avec le procès-verbal de levée.</p>` : "");
     $("sg-choix").addEventListener("change", e => {
       const rv = e.target.closest(".rv");
       if (!rv || e.target.type !== "radio") return;
@@ -1051,6 +1073,7 @@ textarea.court{min-height:64px}
     projet.reception = r.reception;
     projet.levees = r.levees;
     projet.levee = null;
+    if (r.factures) projet.factures = r.factures;
     const v = r.levees[r.levees.length - 1], oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
     const reste = r.reception.reserves.filter(x => x.etat !== "levee").length;
     $("sg-2").hidden = true;
@@ -1058,8 +1081,11 @@ textarea.court{min-height:64px}
     $("sg-fin-t").textContent = `Visite du ${jourLong(v.date)} validée par ${v.signee.nom} : ` +
       [oui ? accorde(oui, "levée", "validée") : "", non ? accorde(non, "levée", "non validée") : ""].filter(Boolean).join(", ") + ". " +
       (reste ? (reste > 1 ? reste + " réserves restent" : "1 réserve reste") + " à lever. " : "Toutes les réserves sont levées : le chantier est terminé. ") +
-      "Le procès-verbal de levée en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes.";
+      "Le procès-verbal de levée en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes" +
+      ((r.factures || []).some(f => f.avec === "pvl:" + v.id) ? `, avec la facture « ${r.factures.find(f => f.avec === "pvl:" + v.id).nom} ».` : ".") +
+      (r.avertissement ? " " + r.avertissement : "");
     afficherSignee();
+    afficherFactures();
   }
 
   /* ---------- les réunions de chantier : la carte du projet, puis leur page (#référence/reunion) ---------- */
@@ -1098,7 +1124,7 @@ textarea.court{min-height:64px}
     reu = garder ? local.rec : b ? JSON.parse(JSON.stringify(b))
       : { date: jourIso(), representant: lireStock(localStorage, K_REP) || (der && der.representant) || (r && r.representant) || "", participants: (der && der.participants) || "",
           adresse: (der && der.adresse) || (r && r.adresse) || (d && d.adresse) || [projet.cp, projet.commune].filter(Boolean).join(" "), avancement: "", points: [], suivi: {}, prochaine: "" };
-    ["date", "representant", "participants", "adresse", "avancement", "prochaine"].forEach(k => { reu[k] = reu[k] || ""; });
+    ["date", "representant", "participants", "adresse", "avancement", "prochaine", "facture"].forEach(k => { reu[k] = reu[k] || ""; });
     if (!reu.date) reu.date = jourIso();
     reu.points = (reu.points || []).map(x => ({ id: x.id, piece: x.piece || "", texte: x.texte || "", fichiers: (x.fichiers || []).filter(id => fichiers[id]), qui: x.qui || "", pour: x.pour || "" }));
     const avant = reu.suivi || {};
@@ -1124,6 +1150,7 @@ textarea.court{min-height:64px}
       <ol class="reserves" id="ru-points"></ol>
       <button class="btn btn-o ajout" type="button" id="ru-ajout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter un point</button>
       <div class="f"><label for="ru-proch">Prochaine réunion (facultatif)</label><input type="date" id="ru-proch"></div>
+      ${htmlChoixFacture("ru", "Joindre une facture au compte rendu")}
       <p class="sauve" id="ru-sauve" aria-live="polite"></p>
       <div class="signer-z">
         <button class="btn btn-y" type="button" id="ru-envoyer">Envoyer le compte rendu</button>
@@ -1150,6 +1177,7 @@ textarea.court{min-height:64px}
     });
     $("ru-envoyer").addEventListener("click", envoyerReunion);
     $("ru-suppr").addEventListener("click", supprimerReunion);
+    brancherChoixFacture("ru", reu, changer);
     if (deCeTelephone) changer();
     else if (projet.reunion) etatSauve("Enregistrée le " + dateHeure(projet.reunion.modifie) + ".");
     else etatSauve("Pas encore enregistrée.");
@@ -1214,13 +1242,15 @@ textarea.court{min-height:64px}
     if (vide) return `Décrivez le point n° ${reu.points.indexOf(vide) + 1}.`;
     const suivis = Object.values(reu.suivi).filter(y => y.fait || y.commentaire.trim());
     if (!ps.length && reu.avancement.trim().length < 3 && !suivis.length) return "Le compte rendu est vide : notez l’avancement ou au moins un point.";
-    return "";
+    return verifierFacture("ru", reu);
   }
   async function envoyerReunion() {
     const manque = verifierReunion();
     if (manque) { etatSauve(manque, true); $("ru-sauve").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     const n = (projet.reunions || []).length + 1, ref = projet.reference, b = $("ru-envoyer");
-    if (!confirm(`Envoyer le compte rendu de la réunion n° ${n} ${projet.email ? "à " + projet.nom + " (" + projet.email + ")" : "(il vous est envoyé : la demande n’a pas d’adresse e-mail)"} ? Il ne pourra plus être modifié.`)) return;
+    const fa = nomFacture(reu);
+    if (!confirm(`Envoyer le compte rendu de la réunion n° ${n} ${projet.email ? "à " + projet.nom + " (" + projet.email + ")" : "(il vous est envoyé : la demande n’a pas d’adresse e-mail)"}` +
+                 `${fa ? ", avec la facture « " + fa + " »" : ""} ? Il ne pourra plus être modifié.`)) return;
     b.disabled = true;
     clearTimeout(minuteur);
     clearTimeout(relance);
@@ -1228,10 +1258,12 @@ textarea.court{min-height:64px}
       if (envoi) await envoi;
       etatSauve("Envoi du compte rendu…", false, true);
       const r = await appeler({ action: "chantier-reunion-envoyer", reference: ref, reunion: JSON.parse(JSON.stringify(reu)) });
+      if (r.facturesDossier && projet && projet.reference === ref) majFacturesDossier(r.facturesDossier);
       if (!r.ok) throw new Error(r.erreur || "Envoi refusé.");
       ecrireStock(localStorage, K_BROUILLON + ref + ":reunion", null);
       reu = null;
-      annonce = { ref, texte: `Compte rendu de la réunion n° ${n} enregistré : le PDF est envoyé par e-mail ${projet.email ? "au client et à vous" : "à vous"} dans quelques minutes.` };
+      annonce = { ref, texte: `Compte rendu de la réunion n° ${n} enregistré : le PDF est envoyé par e-mail ${projet.email ? "au client et à vous" : "à vous"} dans quelques minutes` +
+                              (fa ? `, avec la facture « ${fa} ».` : ".") };
       allerProjet(ref);
     } catch (err) {
       if (projet && projet.reference === ref && reu) etatSauve(err instanceof HorsLigne ? "Pas de réseau : le compte rendu n’est pas parti. La saisie est gardée sur ce téléphone : réessayez dès le retour de la connexion." : err.message, true);
@@ -1255,10 +1287,141 @@ textarea.court{min-height:64px}
     } finally { b.disabled = false; }
   }
 
-  /* ---------- le journal du chantier : un bloc par événement (réunion, réception, visite de levée), le plus récent d'abord ---------- */
+  /* ---------- les factures : choisies dans le dossier Drive du client (nom « Facture… »), la plus récente d'abord ---------- */
+  let choixFactures = {}, fac = { facture: "" };
+  const facturesDispo = () => (projet.facturesDossier && projet.facturesDossier.factures) || [];
+  const dejaEnvoyee = id => (projet.factures || []).filter(f => f.source === id).pop();
+  const lienFacture = f => f.url || "https://drive.google.com/file/d/" + encodeURIComponent(f.copieId) + "/view";
+  const nomFacture = obj => { const f = obj && obj.facture && facturesDispo().find(x => x.id === obj.facture); return f ? f.nom : ""; };
+  function jointeA(avec) {                            // « compte rendu n° 2 », « procès-verbal de réception »…
+    const [g, id] = String(avec || "").split(":");
+    if (g === "pv") return "procès-verbal de réception";
+    const x = (g === "pvl" ? projet.levees || [] : g === "cr" ? projet.reunions || [] : []).find(y => y.id === id);
+    return g === "pvl" ? "procès-verbal de levée" + (x ? " n° " + x.n : "") : g === "cr" ? "compte rendu" + (x ? " n° " + x.n : "") : "";
+  }
+  function htmlChoixFacture(p, texte, extra = "") {   // la case à cocher, puis la liste des factures du dossier
+    return projet.email ? `<div class="facture-z">
+        <label class="case"><input type="checkbox" id="${p}-fact"><span>${texte}</span></label>
+        <div class="facture-c" id="${p}-fact-z" hidden>
+          <div class="f" id="${p}-fact-f"><label for="${p}-fact-c">Facture du dossier Drive</label><select id="${p}-fact-c"></select></div>
+          <p class="note" id="${p}-fact-n"></p>${extra}
+        </div>
+      </div>` : "";
+  }
+  function brancherChoixFacture(p, obj, apres) {
+    const caseF = $(p + "-fact"), zone = $(p + "-fact-z"), choix = $(p + "-fact-c");
+    if (!caseF) return;
+    const remplir = () => {
+      const l = facturesDispo(), autres = (projet.facturesDossier && projet.facturesDossier.autres) || [];
+      if (caseF.checked && !obj.facture && l.length) { obj.facture = l[0].id; apres(); }   // la liste vient d'être actualisée
+      const connue = l.some(f => f.id === obj.facture);
+      choix.innerHTML = (caseF.checked && !connue ? '<option value="">Choisissez une facture</option>' : "") +
+        l.map(f => `<option value="${echapper(f.id)}">${echapper(f.nom)}${dejaEnvoyee(f.id) ? " (déjà envoyée)" : ""}</option>`).join("");
+      choix.value = connue ? obj.facture : "";
+      $(p + "-fact-f").hidden = !l.length;
+      const t = [], f = connue && l.find(x => x.id === obj.facture), d = f && dejaEnvoyee(f.id);
+      if (f) t.push(`Modifiée le ${jourCourt(f.maj)}${d ? ` · <b>déjà envoyée au client le ${dateHeure(d.date)}</b>` : ""}.`);
+      if (obj.facture && !connue) t.push('<b class="msg">La facture choisie n’est plus dans le dossier Drive : choisissez-en une autre.</b>');
+      t.push(l.length ? "La liste : les fichiers «&nbsp;Facture…&nbsp;» du dossier Drive du client, la plus récente en premier."
+                      : "Aucune facture dans le dossier Drive du client : déposez-la avec un nom qui commence par «&nbsp;Facture&nbsp;» (PDF, Google Docs ou Sheets), puis actualisez la liste.");
+      if (autres.length) t.push(`Pas proposé${autres.length > 1 ? "s" : ""}, à enregistrer en PDF : ${autres.map(n => "«&nbsp;" + echapper(n) + "&nbsp;»").join(", ")}.`);
+      $(p + "-fact-n").innerHTML = t.join(" ") + ` <a href="${echapper(projet.dossierUrl)}" target="_blank" rel="noopener">Dossier Drive</a> · ` +
+        '<button class="lien" type="button" data-actualiser>Actualiser la liste</button>';
+    };
+    caseF.checked = !!obj.facture;
+    zone.hidden = !caseF.checked;
+    caseF.addEventListener("change", () => {
+      zone.hidden = !caseF.checked;
+      const l = facturesDispo();
+      obj.facture = caseF.checked && l.length ? l[0].id : "";      // par défaut : la plus récente
+      remplir();
+      apres();
+    });
+    choix.addEventListener("change", () => { obj.facture = choix.value; remplir(); apres(); });
+    zone.addEventListener("click", e => { const b = e.target.closest("[data-actualiser]"); if (b) actualiserFactures(b); });
+    choixFactures[p] = remplir;
+    remplir();
+  }
+  function majFacturesDossier(fd) {
+    if (!fd || !projet) return;
+    projet.facturesDossier = fd;
+    Object.keys(choixFactures).forEach(p => { if ($(p + "-fact")) choixFactures[p](); else delete choixFactures[p]; });
+  }
+  async function actualiserFactures(b) {
+    const ref = projet.reference, note = b.parentNode;
+    b.disabled = true;
+    b.textContent = "Actualisation…";
+    try {
+      const r = await appeler({ action: "chantier-factures", reference: ref });
+      if (!r.ok) throw new Error(r.erreur || "Refusé.");
+      if (projet && projet.reference === ref) majFacturesDossier(r.facturesDossier);
+    } catch (err) {
+      if (!document.body.contains(b)) return;
+      b.disabled = false;
+      b.textContent = "Actualiser la liste";
+      note.insertAdjacentHTML("beforeend", ` <b class="msg">${echapper(err.message)}</b>`);
+    }
+  }
+  function verifierFacture(p, obj) {                  // avant l'envoi d'un compte rendu ou la signature d'un procès-verbal
+    const caseF = $(p + "-fact");
+    if (!caseF || !caseF.checked) return "";
+    if (!facturesDispo().some(f => f.id === obj.facture)) return "Choisissez la facture à joindre, ou décochez « Joindre une facture ».";
+    return "";
+  }
+  const phraseFacture = obj => nomFacture(obj) ? ` La facture « ${nomFacture(obj)} » part avec.` : "";
+  function afficherFactures(mot) {                    // la carte « Factures » du projet : celles envoyées, et l'envoi d'une facture seule
+    if (vue !== "projet" || !projet) return;
+    const l = (projet.factures || []).slice().reverse();
+    $("factures").innerHTML = `<div class="carte" id="factures-c"><h2>Factures</h2>` +
+      (l.length ? `<ul class="j-liste">${l.map(f => `<li><a href="${echapper(lienFacture(f))}" target="_blank" rel="noopener"><b>${echapper(f.nom)}</b></a>` +
+                    `<span class="note">Envoyée le ${dateHeure(f.date)}${f.avec ? ", avec le " + jointeA(f.avec) : ""}</span></li>`).join("")}</ul>`
+                : "<p>Aucune facture envoyée au client pour l’instant.</p>") +
+      (mot ? `<p class="annonce" role="status">${echapper(mot)}</p>` : "") +
+      (projet.email ? htmlChoixFacture("fa", "Envoyer une facture au client", '<button class="btn btn-y" type="button" id="fa-envoyer">Envoyer la facture</button><p class="msg" id="fa-msg" role="alert"></p>') +
+          `<p class="note">Une facture seule, à tout moment ; pour la joindre à un compte rendu ou à un procès-verbal, cochez « Joindre une facture » au moment de l’envoyer. Le client la reçoit en PDF par e-mail (${echapper(projet.email)}) et la retrouve sur le site, dans « Mon projet ». La copie envoyée est rangée dans le sous-dossier « Factures envoyées » du dossier Drive.</p>`
+        : "<p class=\"note\">Cette demande n’a pas d’adresse e-mail : les factures ne peuvent pas être envoyées par le site.</p>") + "</div>";
+    fac = { facture: "" };
+    if (!projet.email) return;
+    brancherChoixFacture("fa", fac, () => { $("fa-msg").textContent = ""; });
+    $("fa-envoyer").addEventListener("click", envoyerFactureSeule);
+  }
+  async function envoyerFactureSeule() {
+    const m = $("fa-msg"), b = $("fa-envoyer"), ref = projet.reference, f = facturesDispo().find(x => x.id === fac.facture);
+    m.textContent = "";
+    if (!f) { m.textContent = "Choisissez la facture à envoyer."; return; }
+    const d = dejaEnvoyee(f.id);
+    if (!confirm(`Envoyer la facture « ${f.nom} » à ${projet.nom} (${projet.email}) ?` + (d ? `\n\nElle lui a déjà été envoyée le ${dateHeure(d.date)}.` : ""))) return;
+    b.disabled = true;
+    b.textContent = "Envoi de la facture…";
+    try {
+      const r = await appeler({ action: "chantier-facture-envoyer", reference: ref, id: f.id });
+      if (!projet || projet.reference !== ref || vue !== "projet") return;
+      if (r.facturesDossier) majFacturesDossier(r.facturesDossier);
+      if (!r.ok) throw new Error(r.erreur || "Envoi refusé.");
+      projet.factures = r.factures;
+      afficherFactures(`Facture « ${f.nom} » envoyée par e-mail à ${projet.nom} et à vous.`);
+      afficherJournal();
+    } catch (err) {
+      if ($("fa-msg")) $("fa-msg").textContent = err.message;
+    } finally {
+      if (document.body.contains(b)) { b.disabled = false; b.textContent = "Envoyer la facture"; }
+    }
+  }
+  const facturesDe = k => { const l = (projet.factures || []).filter(f => f.avec === k);
+    return l.length ? `<p class="note">Facture${l.length > 1 ? "s" : ""} jointe${l.length > 1 ? "s" : ""} : ${l.map(f => "«&nbsp;" + echapper(f.nom) + "&nbsp;»").join(", ")}.</p>` : ""; };
+  function evenementFacture(f) {
+    const d = new Date(f.date);
+    return { k: "fa:" + f.id, cls: "fa", date: isNaN(d) ? "" : jourIso(d), t: f.date, ids: [], titre: echapper(f.nom),
+      etat: `<span class="etat">${f.avec ? "Avec le " + jointeA(f.avec) : "Envoyée seule"}</span>`,
+      corps: () => `<p>Envoyée par e-mail le ${dateHeure(f.date)} à ${echapper(f.email)}${f.avec ? ", avec le " + jointeA(f.avec) : ""}.</p>` };
+  }
+
+  /* ---------- le journal du chantier : un bloc par événement (réunion, réception, visite de levée, facture), le plus récent d'abord ---------- */
   const maj = t => t.charAt(0).toUpperCase() + t.slice(1);
   function htmlPv(k) {                                // le bouton du PDF d'un événement, ou « en préparation »
     const [g, id] = k.split(":"), r = projet.reception;
+    if (g === "fa") { const f = (projet.factures || []).find(y => y.id === id);
+      return f ? `<a class="btn btn-o petit" href="${echapper(lienFacture(f))}" target="_blank" rel="noopener">${ICONE_DOC}Ouvrir la facture envoyée</a>` : ""; }
     const x = g === "pv" ? r && { pv: r.pv, url: projet.pvUrl } : (g === "pvl" ? projet.levees || [] : projet.reunions || []).find(v => v.id === id);
     if (!x) return "";
     const url = g === "pv" ? x.url : x.pvUrl, n = x.n;
@@ -1277,7 +1440,7 @@ textarea.court{min-height:64px}
   function evenementReunion(x) {
     const aFaire = x.points.filter(p => p.qui && !p.fait).length;
     return { k: "cr:" + x.id, cls: "cr", date: x.date, t: x.envoyee.date, ids: x.points.flatMap(p => p.fichiers),
-      titre: "Réunion de chantier n° " + x.n, etat: `<span class="etat">${pluriel(x.points.length, "point")}${aFaire ? " · " + aFaire + " à faire" : ""}</span>`,
+      titre: "Réunion de chantier n° " + x.n, etat: `<span class="etat">${x.points.length ? pluriel(x.points.length, "point") : "Aucun point"}${aFaire ? " · " + aFaire + " à faire" : ""}</span>`,
       corps: () => `<p class="note">${x.participants ? "Présents : " + echapper(x.participants) + ". " : ""}Compte rendu établi par ${echapper(x.representant)}, envoyé le ${dateHeure(x.envoyee.date)}${x.envoyee.email ? " à " + echapper(x.envoyee.email) : ""}.</p>` +
         (x.avancement ? `<div><p class="mini">Avancement des travaux</p><p class="pre">${echapper(x.avancement)}</p></div>` : "") +
         (x.suivi.length ? `<div class="a-faire"><p class="mini">Suivi des points précédents</p><ul class="j-liste">${x.suivi.map(s =>
@@ -1287,7 +1450,7 @@ textarea.court{min-height:64px}
           `<li><b>Point n° ${p.n}${p.piece ? " · " + echapper(p.piece) : ""}</b>${etatPoint(p)}<p class="pre">${echapper(p.texte)}</p>` +
           photosFixes(p.fichiers, "Photo du point " + p.n + " de la réunion " + x.n) + (p.qui ? `<p class="note">À faire par ${quiPour(p)}</p>` : "") +
           (p.fait && p.fait.commentaire ? `<p class="pre note">${echapper(p.fait.commentaire)}</p>` : "") + "</li>").join("")}</ol></div>` : "") +
-        (x.prochaine ? `<p>Prochaine réunion : <b>${jourLong(x.prochaine)}</b></p>` : "") };
+        (x.prochaine ? `<p>Prochaine réunion : <b>${jourLong(x.prochaine)}</b></p>` : "") + facturesDe("cr:" + x.id) };
   }
   function evenementReception(r) {
     const n = r.reserves.length;
@@ -1295,7 +1458,7 @@ textarea.court{min-height:64px}
       etat: `<span class="etat ${n ? "lev" : "sig"}">${n ? "Avec " + pluriel(n, "réserve") : "Sans réserves"}</span>`,
       corps: () => `<p>Signée par ${echapper(r.signee.nom)} le ${dateHeure(r.signee.date)} ; représentant de l’entreprise : ${echapper(r.representant)}.</p>` +
         (n ? `<p>${n > 1 ? "Réserves" : "Réserve"} à lever au plus tard le ${jourLong(r.delai)} (leur état et leurs photos : carte « Réception » plus haut) :</p>` +
-             `<ol class="j-liste">${r.reserves.map(x => `<li><b>${titreReserve(x)}</b><p class="pre">${echapper(x.texte)}</p></li>`).join("")}</ol>` : "") };
+             `<ol class="j-liste">${r.reserves.map(x => `<li><b>${titreReserve(x)}</b><p class="pre">${echapper(x.texte)}</p></li>`).join("")}</ol>` : "") + facturesDe("pv") };
   }
   function evenementLevee(v) {
     const oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
@@ -1305,11 +1468,12 @@ textarea.court{min-height:64px}
         `<ol class="j-liste">${v.reserves.map(x => `<li><b>${titreReserve(x)}</b>${x.accord ? '<span class="etat sig">Levée validée</span>' : '<span class="etat lev">Levée non validée</span>'}` +
           `<p class="pre">${echapper(x.texte)}</p><p class="pre"><b>Travaux réalisés :</b> ${echapper(x.commentaire)}</p>` +
           photosFixes(x.fichiers || [], "Photo de la réserve " + x.n + " après travaux") +
-          (!x.accord && x.remarque ? `<p class="refus">Remarque du client : « ${echapper(x.remarque)} »</p>` : "") + "</li>").join("")}</ol>` };
+          (!x.accord && x.remarque ? `<p class="refus">Remarque du client : « ${echapper(x.remarque)} »</p>` : "") + "</li>").join("")}</ol>` + facturesDe("pvl:" + v.id) };
   }
   function evenements() {
     const r = projet.reception;
-    return (projet.reunions || []).map(evenementReunion).concat(r && r.signee ? [evenementReception(r)] : [], (projet.levees || []).map(evenementLevee))
+    return (projet.reunions || []).map(evenementReunion).concat(r && r.signee ? [evenementReception(r)] : [], (projet.levees || []).map(evenementLevee),
+                                                              (projet.factures || []).map(evenementFacture))
       .sort((a, b) => (b.date + b.t).localeCompare(a.date + a.t));
   }
   function afficherJournal() {

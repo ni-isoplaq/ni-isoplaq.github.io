@@ -1306,6 +1306,14 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
       prets.map(x => `<button type="button" data-devis="${s.reference}" data-id="${echapper(x.pvId)}" data-genre="cr">Réunion n° ${x.n} du ${dateLongue(x.date)}</button>`).join("") +
       (rs.some(x => x.pv === "attente") ? "<span>Le compte rendu de la dernière réunion est en préparation : il arrive par e-mail dans quelques minutes.</span>" : "") + "</div>";
   }
+  // les factures envoyées par l'entreprise (chacune dans sa dernière version), la plus récente d'abord
+  const facturesDe = s => (s.chantier && s.chantier.factures) || [];
+  function factures(s) {
+    const l = facturesDe(s);
+    if (!l.length) return "";
+    return `<div class="autres"><span>${l.length > 1 ? "Vos factures" : "Votre facture"} :</span>` +
+      l.map(f => `<button type="button" data-devis="${s.reference}" data-id="${echapper(f.id)}" data-genre="facture">${echapper(f.nom)}</button>`).join("") + "</div>";
+  }
   function travauxEnCours(s) {
     const rs = reunionsDe(s), der = rs[rs.length - 1], prochaine = s.chantier && s.chantier.prochaine;
     if (!der) return "";
@@ -1317,7 +1325,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     if (!zone) return;
     zone.innerHTML = suivis.map(s => {
       const qui = `Demande ${s.reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
-      if (!s.devis.length) return reunionsDe(s).length ? `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>${qui}</b>${travauxEnCours(s)}</div>${comptesRendus(s)}</div>`
+      if (!s.devis.length) return reunionsDe(s).length || facturesDe(s).length ? `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>${qui}</b>${travauxEnCours(s)}</div>${comptesRendus(s)}${factures(s)}</div>`
         : `<div class="suivi-l">${ICONE_DEVIS}<div><b>${qui}</b><span>Bien reçue : dès que votre devis sera prêt, vous le recevrez par e-mail, et il apparaîtra ici.</span></div></div>`;
       const rq = s.remarque ? `<span class="rq">Vos remarques du ${dateHeure(s.remarque)} sont bien reçues : nous vous répondons par e-mail.</span>` : "";
       const a = acceptee(s);
@@ -1341,7 +1349,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           pvl.map((v, i) => bouton(s, v.pvId, "pvl", lv.length > 1 ? "PV de levée n° " + (lv.indexOf(v) + 1) : "PV de levée des réserves", i === pvl.length - 1 ? "btn-y" : "btn-o")).join("") +
           (tampon ? "" : bouton(s, a.copieId, "signe", "Devis signé", rc.pvId || pvl.length ? "btn-o" : "btn-y")) +
           bouton(s, a.certificatId, "certificat", "Certificat", "btn-o") + (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
-          comptesRendus(s) + "</div>";
+          comptesRendus(s) + factures(s) + "</div>";
         }
         return `<div class="suivi-l pret ok">${ICONE_SIGNE}<div><b>Devis accepté le ${dateHeure(a.date)}</b><span>${qui} · ${echapper(a.devisNom)}</span>${travauxEnCours(s)}${tampon}` +
           (peutRetracter(s) ? `<span class="fin">Vous pouvez vous rétracter jusqu’au ${jourLong(a.fin)} inclus.</span>` : `<span class="fin-ok">Le délai de rétractation de 14 jours s’est terminé le ${jourLong(a.fin)} : votre acceptation du devis est désormais définitive. Pour toute question, appelez-nous au <a href="tel:{{tel_lien}}" data-stat="appel/mon-projet">{{telephone}}</a>.</span>`) + rq + "</div>" +
@@ -1349,13 +1357,13 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
           '<div class="suivi-b">' + (tampon ? "" : bouton(s, a.copieId, "signe", "Voir mon devis signé", "btn-y")) + bouton(s, a.certificatId, "certificat", "Certificat", tampon ? "btn-y" : "btn-o") +
           (peutRetracter(s) ? `<button class="btn btn-o" type="button" data-retracter="${s.reference}">Me rétracter</button>` : "") + "</div>" +
           (nouveau ? `<div class="autres"><span>Un nouveau devis est arrivé :</span><button type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}">${echapper(s.devis[0].nom)}</button></div>` : "") +
-          comptesRendus(s) + "</div>";
+          comptesRendus(s) + factures(s) + "</div>";
       }
       const retr = s.acceptation && s.acceptation.retracte ? `<span class="rq">Rétractation enregistrée le ${dateHeure(s.acceptation.retracte)} : votre acceptation du devis est annulée.</span>` : "";
       return `<div class="suivi-l pret">${ICONE_DEVIS}<div><b>Votre devis est prêt</b><span>${qui}</span>${travauxEnCours(s)}${retr}${rq}</div>` +
         `<button class="btn btn-y" type="button" data-devis="${s.reference}" data-id="${echapper(s.devis[0].id)}" data-stat="devis/voir">Voir mon devis</button>` +
         (s.devis.length > 1 ? `<div class="autres"><span>Versions précédentes :</span>` + s.devis.slice(1).map(d =>
-          `<button type="button" data-devis="${s.reference}" data-id="${echapper(d.id)}">${echapper(d.nom)}</button>`).join("") + "</div>" : "") + comptesRendus(s) + "</div>";
+          `<button type="button" data-devis="${s.reference}" data-id="${echapper(d.id)}">${echapper(d.nom)}</button>`).join("") + "</div>" : "") + comptesRendus(s) + factures(s) + "</div>";
     }).join("");
     zone.hidden = !suivis.length;
     const devisPret = suivis.some(s => s.devis.length && !(acceptee(s) && acceptee(s).devisId === s.devis[0].id));  // point jaune : un devis attend une réponse
@@ -1429,7 +1437,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     const j = ++jeton;
     enCours = { reference, id, email: s.email };
     const titres = { devis: "Votre devis", signe: "Votre devis signé", certificat: "Certificat d’acceptation", retractation: "Accusé de rétractation", pv: "Procès-verbal de réception",
-                     pvl: "Procès-verbal de levée des réserves", cr: "Compte rendu de réunion de chantier" };
+                     pvl: "Procès-verbal de levée des réserves", cr: "Compte rendu de réunion de chantier", facture: "Votre facture" };
     $("devis-t").textContent = titres[genre] || titres.devis;
     $("devis-m").textContent = `Demande ${reference}${s.date ? " du " + dateLongue(s.date) : ""}`;
     // accepter : seulement la dernière version, si elle n'est pas déjà acceptée
@@ -1437,7 +1445,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
     const aAccepter = genre === "devis" && dernier && dernier.id === id && !(a && a.devisId === id);
     $("devis-ok").hidden = $("devis-ok-aller").hidden = true;
     if (aAccepter) preparerAcceptation(s, dernier);
-    $("devis-p").innerHTML = `<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement ${genre === "pv" || genre === "pvl" ? "du procès-verbal" : genre === "cr" ? "du compte rendu" : genre === "devis" || genre === "signe" ? "du devis" : "du document"}…</p>`;
+    $("devis-p").innerHTML = `<p class="devis-att"><span class="spin" aria-hidden="true"></span>Chargement ${genre === "pv" || genre === "pvl" ? "du procès-verbal" : genre === "cr" ? "du compte rendu" : genre === "facture" ? "de la facture" : genre === "devis" || genre === "signe" ? "du devis" : "du document"}…</p>`;
     $("devis-c").scrollTop = 0;
     $("devis-dl").hidden = $("devis-rq").hidden = $("devis-rq-aller").hidden = true;
     const avecRemarques = genre === "devis" || genre === "signe";

@@ -22,8 +22,8 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   documents, et donne au robot les photos du dossier « Photos de référence ».
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
-- `source/chantier.html` : la page de l’espace chantier (réunions de chantier, réception des travaux, levée des réserves), réservée à
-  l’entreprise.
+- `source/chantier.html` : la page de l’espace chantier (réunions de chantier, réception des travaux, levée des réserves,
+  factures), réservée à l’entreprise.
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
 - `source/reglages.json` : les liens des documents Google, l’adresse du site, l’adresse du programme Google
   (`"programme_google"`), les statistiques.
@@ -267,7 +267,7 @@ réception prévient le client tout de suite.
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
 
-## Espace chantier : réunions de chantier, réception des travaux, levée des réserves, procès-verbaux
+## Espace chantier : réunions de chantier, réception des travaux, levée des réserves, procès-verbaux, factures
 
 Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://ni-isoplaq.github.io/chantier.html**
 (elle n’est pas dans le menu du site pour les visiteurs, et les moteurs de recherche ne la lisent pas). Sur un
@@ -369,7 +369,33 @@ En bas de la page du projet, **un bloc par événement**, le plus récent en hau
 (présents, avancement, suivi des points, points avec photos et état « À faire », « En retard » ou « Fait · réunion n° … »,
 prochaine réunion, compte rendu en PDF), la réception (signature, réserves, procès-verbal), chaque visite de levée des
 réserves (pour chaque réserve : travaux réalisés, photos après travaux, levée validée ou non et la remarque du client,
-procès-verbal de levée). Toucher un bloc le déplie ou le replie ; ses photos arrivent quand on l’ouvre.
+procès-verbal de levée), chaque facture envoyée. Toucher un bloc le déplie ou le replie ; ses photos arrivent quand
+on l’ouvre.
+
+### Les factures
+
+Les factures se font à part (logiciel de facturation, Google Docs…) et s’enregistrent **à la main dans le dossier
+Drive de la demande**, avec un nom qui commence par **« Facture »** (« Facture 2027-012 acompte.pdf »), comme les devis
+commencent par « Devis ». Sont proposés : les PDF, les Google Docs et les Google Sheets (envoyés en PDF) ; un fichier
+Word ou Excel est signalé « à enregistrer en PDF ». Une seule facture pour le projet, ou plusieurs au fil des travaux
+(acompte, situation, solde) : chacune s’envoie quand on veut, de deux façons.
+
+- **Une facture seule** : sur la page du projet, carte **« Factures »**, cocher **« Envoyer une facture au client »**,
+  choisir la facture (**la plus récente est proposée d’office**), puis **« Envoyer la facture »** (le téléphone demande
+  confirmation, et prévient si elle a déjà été envoyée).
+- **Avec un compte rendu ou un procès-verbal** : cocher **« Joindre une facture »** dans la réunion de chantier, la
+  réception ou la visite de levée des réserves, et choisir la facture (la plus récente d’office). Elle part, en pièce
+  jointe, avec l’e-mail du compte rendu ou du procès-verbal ; le client voit, au moment de signer, qu’elle sera envoyée
+  avec. Une facture n’est jamais signée par le client : elle ne change pas le contenu signé.
+
+Une facture déposée pendant que la page est ouverte : « Actualiser la liste ». Le programme Google, à l’envoi : une
+**copie en PDF** de la facture, exactement celle envoyée, dans le sous-dossier **« Factures envoyées »** du dossier de
+la demande (avec son empreinte SHA-256 dans sa description) ; l’e-mail au client (« Veuillez trouver ci-joint notre
+facture… ») et la copie à Ni Isoplaq ; la colonne **« Factures »** du tableau (combien, la dernière, lien vers sa
+copie). Le statut ne change pas. Le client retrouve ses factures dans « Mon projet » (« Vos factures : … », la plus
+récente d’abord ; une facture envoyée deux fois, corrigée par exemple, n’y figure qu’une fois, dans sa dernière
+version). Sur la page du projet, la carte « Factures » liste celles envoyées (date, avec quel document) et le journal
+du chantier en garde la trace.
 
 ## Nos réalisations : le dossier « Photos de référence »
 
