@@ -81,7 +81,7 @@ const PDFLIB_SHA256 = "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e
 const MAX_REMARQUE = 3000;
 // Assurance décennale, telle qu'elle doit figurer sur le procès-verbal de réception : « Assureur · contrat n° … · zone couverte »
 const ASSURANCE_DECENNALE = "QBE Europe SA/NV, Tour CBX, 1 passerelle des Reflets, 92400 Courbevoie (par APRIL Partenaires) · contrat CUBE Entreprises de construction n° 0085269/19297 · travaux réalisés en France métropolitaine et dans les départements d'outre-mer";
-const MAX_RESERVES = 60, MAX_FICHIERS_RESERVE = 12;
+const MAX_RESERVES = 60, MAX_FICHIERS_RESERVE = 12, MAX_POINTS = 60;
 const NOM_DONNEES_CHANTIER = "Chantier - données du site (ne pas modifier).json";                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
 const INTERDITS = /\.(exe|bat|cmd|com|scr|msi|vbs|js|jar|apk|ps1|sh)$/i;
@@ -393,10 +393,11 @@ function actionDevis_(d) {
   // un devis du dossier, un document de l'acceptation (devis signé, certificat, accusé de rétractation), le procès-verbal de réception
   const id = String(d.id || ""), a = lireAcceptation_(reference), c = chantierPublic_(reference);
   let fichier = tous.filter(f => f.getId() === id)[0], genre = "devis";
-  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && (c.reception.pvId === id || c.levees.some(v => v.pvId === id))))) {
+  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && ((c.reception && c.reception.pvId === id) || c.levees.some(v => v.pvId === id) || (c.reunions || []).some(x => x.pvId === id))))) {
     fichier = trouver_(() => DriveApp.getFileById(id));
     if (fichier && fichier.isTrashed()) fichier = null;
-    genre = a && id === a.copieId ? "signe" : a && id === a.certificatId ? "certificat" : a && id === a.retractationId ? "retractation" : c.reception.pvId === id ? "pv" : "pvl";
+    genre = a && id === a.copieId ? "signe" : a && id === a.certificatId ? "certificat" : a && id === a.retractationId ? "retractation" :
+            c.reception && c.reception.pvId === id ? "pv" : c.levees.some(v => v.pvId === id) ? "pvl" : "cr";
   }
   if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
   if (d.action === "devis-remarque" && genre !== "devis") return { ok: false, erreur: "Les remarques portent sur un devis." };
@@ -413,11 +414,13 @@ function actionDevis_(d) {
       name: NOM,
       subject: NOM + " · " + { devis: "votre devis", signe: "votre devis accepté", certificat: "certificat d'acceptation de votre devis",
                                retractation: "accusé de réception de votre rétractation", pv: "procès-verbal de réception de vos travaux",
-                               pvl: "procès-verbal de levée des réserves" }[genre] + ", demande " + reference,
+                               pvl: "procès-verbal de levée des réserves", cr: "compte rendu de réunion de chantier" }[genre] + ", demande " + reference,
       body: ["Bonjour " + dem.nom + ",", "", { devis: "Voici votre devis", signe: "Voici votre devis accepté", certificat: "Voici le certificat d'acceptation de votre devis",
                                               retractation: "Voici l'accusé de réception de votre rétractation",
                                               pv: "Voici le procès-verbal de réception de vos travaux",
-                                              pvl: "Voici le procès-verbal de levée des réserves de vos travaux" }[genre] + ", pour votre demande " + reference + ".",
+                                              pvl: "Voici le procès-verbal de levée des réserves de vos travaux",
+                                              cr: "Voici le compte rendu de réunion de chantier « " + doc.getName().replace(/\.pdf$/i, "") + " »" }[genre] +
+             ", pour votre demande " + reference + ".",
              "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous en rappelant votre référence.",
              "", "À bientôt,", NOM].join("\n"),
       attachments: [doc]
@@ -1014,6 +1017,9 @@ function actionChantier_(d) {
   if (d.action === "chantier-levee") return enregistrerLevee_(reference, dossier, d.levee);
   if (d.action === "chantier-levee-code") return codeLevee_(reference, dem, dossier, d.choix);
   if (d.action === "chantier-levee-signer") return signerLevee_(reference, dem, dossier, d);
+  if (d.action === "chantier-reunion") return enregistrerReunion_(reference, dossier, d.reunion);
+  if (d.action === "chantier-reunion-envoyer") return envoyerReunion_(reference, dem, dossier, d.reunion);
+  if (d.action === "chantier-reunion-abandonner") return abandonnerReunion_(reference, dossier);
   return { ok: false, erreur: "Action inconnue." };
 }
 
@@ -1038,7 +1044,9 @@ function projetsChantier_() {                         // les demandes, la plus r
     const a = lireJson_(props["acceptation:" + dem.reference]), c = lireJson_(props["chantier:" + dem.reference]);
     return { reference: dem.reference, date: dem.date, nom: dem.nom, commune: dem.commune, cp: dem.cp, statut: dem.statut,
              devis: a && !a.retracte ? { nom: a.devisNom, date: a.date } : null,
-             reception: c && c.reception ? Object.assign({ visites: (c.levees || []).length }, c.reception) : null };
+             reception: c && c.reception ? Object.assign({ visites: (c.levees || []).length }, c.reception) : null,
+             reunions: c && ((c.reunions || []).length || c.reunion) ? { n: (c.reunions || []).length, brouillon: !!c.reunion, prochaine: c.prochaine || "",
+                                                                       derniere: (c.reunions || []).length ? c.reunions[c.reunions.length - 1].date : "" } : null };
   }).filter(Boolean).reverse().slice(0, 400);
   return { ok: true, projets: projets };
 }
@@ -1049,7 +1057,8 @@ function projet_(reference, dem, dossier) {
   return { reference: reference, nom: dem.nom, email: dem.email, tel: dem.tel, cp: dem.cp, commune: dem.commune, statut: dem.statut,
            date: dem.date, dossierUrl: dossier.getUrl(), pvUrl: r ? lien(r.pvId) : "",
            devis: a && !a.retracte ? { nom: a.devisNom, date: a.date, adresse: a.adresse || "", signataire: a.nom, tel: a.tel || "" } : null,
-           reception: r, fichiers: c.fichiers, levee: c.levee, levees: c.levees.map(v => Object.assign({ pvUrl: lien(v.pvId) }, v)) };
+           reception: r, fichiers: c.fichiers, levee: c.levee, levees: c.levees.map(v => Object.assign({ pvUrl: lien(v.pvId) }, v)),
+           reunion: c.reunion, reunions: c.reunions.map(x => Object.assign({ pvUrl: lien(x.pvId) }, x)) };
 }
 
 /* --- les données du chantier : un fichier JSON dans le dossier de la demande, et un résumé dans les propriétés --- */
@@ -1066,6 +1075,8 @@ function lireChantier_(reference, dossier) {
   donnees.reception = donnees.reception || null;
   donnees.levee = donnees.levee || null;               // la visite de levée des réserves en cours de saisie
   donnees.levees = donnees.levees || [];               // les visites validées par le client
+  donnees.reunion = donnees.reunion || null;           // la réunion de chantier en cours de saisie
+  donnees.reunions = donnees.reunions || [];           // les réunions dont le compte rendu est envoyé
   return { fichier: fichier, donnees: donnees };
 }
 function ecrireChantier_(reference, dossier, lu) {
@@ -1081,7 +1092,10 @@ function ecrireChantier_(reference, dossier, lu) {
                      pv: r.pv || "", pvId: r.pvId || "", signeLe: r.signee ? r.signee.date : "" } : null,
     levees: lu.donnees.levees.map(v => ({ id: v.id, date: v.date, levees: v.reserves.filter(x => x.accord).length, refus: v.reserves.filter(x => !x.accord).length,
                                           pv: v.pv || "", pvId: v.pvId || "" })),
-    levee: lu.donnees.levee ? "brouillon" : ""
+    levee: lu.donnees.levee ? "brouillon" : "",
+    reunions: lu.donnees.reunions.map(x => ({ id: x.id, n: x.n, date: x.date, pv: x.pv || "", pvId: x.pvId || "" })),
+    reunion: lu.donnees.reunion ? "brouillon" : "",
+    prochaine: (lu.donnees.reunions.length ? lu.donnees.reunions[lu.donnees.reunions.length - 1].prochaine : "") || ""
   }));
 }
 function modifierChantier_(reference, dossier, changer) {   // lire, changer, écrire, sous verrou ; changer renvoie false : rien n'est écrit
@@ -1095,13 +1109,16 @@ function modifierChantier_(reference, dossier, changer) {   // lire, changer, é
     verrou.releaseLock();
   }
 }
-function chantierPublic_(reference) {                 // ce que « Mon projet » montre au client : la réception signée, les levées de réserves
+function chantierPublic_(reference) {                 // ce que « Mon projet » montre au client : comptes rendus, réception signée, levées de réserves
   const c = lireJson_(PropertiesService.getScriptProperties().getProperty("chantier:" + reference));
-  if (!c || !c.reception || c.reception.etat !== "signee") return null;
+  const signee = !!(c && c.reception && c.reception.etat === "signee"), reunions = (c && c.reunions) || [];
+  if (!signee && !reunions.length) return null;
   const r = c.reception, attente = x => x === "attente" || x === "en cours";
-  return { reception: { date: r.date, reserves: r.reserves, delai: r.delai, signeLe: r.signeLe, restantes: r.restantes == null ? r.reserves : r.restantes,
-                        pvId: attente(r.pv) ? "" : r.pvId, pv: attente(r.pv) ? "attente" : "" },
-           levees: (c.levees || []).map(v => ({ date: v.date, levees: v.levees, refus: v.refus, pvId: attente(v.pv) ? "" : v.pvId, pv: attente(v.pv) ? "attente" : "" })) };
+  return { reception: signee ? { date: r.date, reserves: r.reserves, delai: r.delai, signeLe: r.signeLe, restantes: r.restantes == null ? r.reserves : r.restantes,
+                                 pvId: attente(r.pv) ? "" : r.pvId, pv: attente(r.pv) ? "attente" : "" } : null,
+           levees: signee ? (c.levees || []).map(v => ({ date: v.date, levees: v.levees, refus: v.refus, pvId: attente(v.pv) ? "" : v.pvId, pv: attente(v.pv) ? "attente" : "" })) : [],
+           reunions: reunions.map(x => ({ n: x.n, date: x.date, pvId: attente(x.pv) ? "" : x.pvId, pv: attente(x.pv) ? "attente" : "" })),
+           prochaine: c.prochaine || "" };
 }
 function sousDossier_(parent, nom) {
   const trouves = parent.getFoldersByName(nom);
@@ -1117,7 +1134,7 @@ function envoiFichierChantier_(reference, dossier, d) {
   if (!octets.length || octets.length > 15 * 1024 * 1024) return { ok: false, erreur: "Fichier vide ou trop lourd (15 Mo au plus)." };
   const maintenant = new Date(), chantier = sousDossier_(dossier, "Chantier");
   const extension = photo ? (type === "image/png" ? ".png" : ".jpg") : ".pdf";
-  const nom = (d.etape === "levee" ? "Levée " : "Réception ") + Utilities.formatDate(maintenant, "Europe/Paris", "yyyy-MM-dd HH'h'mm ss") + " - " +
+  const nom = ({ levee: "Levée ", reunion: "Réunion " }[d.etape] || "Réception ") + Utilities.formatDate(maintenant, "Europe/Paris", "yyyy-MM-dd HH'h'mm ss") + " - " +
               (propre_(texte_(d.nom, 80)).replace(/\.[A-Za-z0-9]{2,5}$/, "") || (photo ? "photo" : "document")) + extension;
   const f = chantier.createFile(Utilities.newBlob(octets, type, nom));
   let vignette = null;
@@ -1393,19 +1410,26 @@ function signerLevee_(reference, dem, dossier, d) {
   return { ok: true, reception: c.reception, levees: c.levees };
 }
 
-/* --- les procès-verbaux en PDF (réception, levée des réserves), établis par la tâche preparerDocuments --- */
+/* --- les procès-verbaux (réception, levée des réserves) et les comptes rendus de réunion en PDF, établis par la tâche preparerDocuments --- */
 const PV_GENRES = {
   pv: { cible: c => c.reception, donnees: (reference, dem, c) => donneesPv_(reference, dem, c), pdf: (P, t) => pvPdf_(P, t), html: t => pvHtml_(t),
-        nom: reference => "PV de réception - " + reference + ".pdf", fin: "procès-verbal", envoyer: (a, b, d, t, f) => envoyerPv_(a, b, d, t, f),
+        nom: reference => "PV de réception - " + reference + ".pdf", colonne: "Réception", texte: c => texteReception_(c, "procès-verbal"),
+        envoyer: (a, b, d, t, f) => envoyerPv_(a, b, d, t, f),
         description: t => "Procès-verbal de réception signé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu signé : " + t.empreinte },
   pvl: { cible: (c, id) => c.levees.find(v => v.id === id), donnees: (reference, dem, c, v) => donneesLevee_(reference, dem, c, v),
-         pdf: (P, t) => pvLeveePdf_(P, t), html: t => pvLeveeHtml_(t), fin: "PV de levée", envoyer: (a, b, d, t, f) => envoyerPvLevee_(a, b, d, t, f),
+         pdf: (P, t) => pvLeveePdf_(P, t), html: t => pvLeveeHtml_(t), colonne: "Réception", texte: c => texteReception_(c, "PV de levée"),
+         envoyer: (a, b, d, t, f) => envoyerPvLevee_(a, b, d, t, f),
          nom: (reference, t) => "PV de levée des réserves - " + reference + " - visite " + t.visite.n + ".pdf",
-         description: t => "Procès-verbal de levée des réserves validé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu validé : " + t.empreinte }
+         description: t => "Procès-verbal de levée des réserves validé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu validé : " + t.empreinte },
+  cr: { cible: (c, id) => c.reunions.find(x => x.id === id), donnees: (reference, dem, c, x) => donneesCr_(reference, dem, c, x),
+        pdf: (P, t) => crPdf_(P, t), html: t => crHtml_(t), colonne: "Chantier", texte: c => texteChantier_(c, ""),
+        envoyer: (a, b, d, t, f) => envoyerCr_(a, b, d, t, f),
+        nom: (reference, t) => "Compte rendu de chantier - " + reference + " - réunion " + t.reunion.n + ".pdf",
+        description: t => "Compte rendu de la réunion de chantier n° " + t.reunion.n + " du " + t.reunion.date + ", établi par " + t.representant + ", envoyé le " + t.reunion.envoyee + "." }
 };
 async function pvEnAttente_() {
   const props = PropertiesService.getScriptProperties();
-  const cles = props.getKeys().filter(k => /^pvl?:/.test(k));
+  const cles = props.getKeys().filter(k => /^(pvl?|cr):/.test(k));
   let PDFLib = null, faits = 0;
   for (const cle of cles) {
     if (faits >= 3) break;                               // le reste à la prochaine fois
@@ -1418,7 +1442,7 @@ async function pvEnAttente_() {
       const dem = demandeParReference_(reference), dossier = dem && dossierDemande_(reference, dem.dossier);
       if (!dossier) throw new Error("dossier de la demande introuvable");
       const c = lireChantier_(reference, dossier).donnees, cible = G.cible(c, visite);
-      if (!cible || !cible.signee) throw new Error("procès-verbal non signé");
+      if (!cible || !(cible.signee || cible.envoyee)) throw new Error("procès-verbal non signé");
       const t = G.donnees(reference, dem, c, cible);
       let octets = null, raison = "";
       try {
@@ -1436,7 +1460,7 @@ async function pvEnAttente_() {
       fichier.setDescription(G.description(t));
       const apres = modifierChantier_(reference, dossier, x => { const y = G.cible(x, visite); y.pvId = fichier.getId(); y.pv = octets ? "fait" : "sans photos"; });
       props.setProperty(cle, JSON.stringify({ etat: "fait", essais: etat.essais }));
-      majTableau_(reference, "", () => false, texteReception_(apres, G.fin), fichier.getUrl(), "Réception");
+      majTableau_(reference, "", () => false, G.texte(apres), fichier.getUrl(), G.colonne);
       G.envoyer(reference, dem, dossier, t, fichier);
     } catch (err) {
       console.error("Procès-verbal " + reference + " : " + err);
@@ -1458,14 +1482,14 @@ function reserverPv_(cle) {                           // un procès-verbal à é
   }
 }
 function jourCourt_(iso) { return iso ? Utilities.formatDate(new Date(iso + "T12:00:00Z"), "UTC", "dd/MM/yyyy") : ""; }
-function donneesCommunes_(reference, dem, c) {        // ce que les procès-verbaux ont en commun : les parties, le devis, les garanties
+function donneesCommunes_(reference, dem, c, adresse) {   // ce que les procès-verbaux ont en commun : les parties, le devis, les garanties
   const r = c.reception, a = lireAcceptation_(reference);
   const ans = k => { const x = r.date.split("-").map(Number); return Utilities.formatDate(new Date(Date.UTC(x[0] + k, x[1] - 1, x[2], 12)), "UTC", "dd/MM/yyyy"); };
   return {
     reference: reference, entreprise: IDENTITE, site: SITE.replace(/^https:\/\//, "").replace(/\/$/, ""), contact: DESTINATAIRE + " · " + TELEPHONE,
     client: { nom: dem.nom, email: dem.email, tel: dem.tel || (a && a.tel) || "", adresse: (a && !a.retracte && a.adresse) || "" },
-    adresse: r.adresse, devis: a && !a.retracte ? a.devisNom + ", accepté le " + quand_(new Date(a.date)) : "",
-    garanties: { parfait: ans(1), biennale: ans(2), decennale: ans(10) }, assurance: ASSURANCE_DECENNALE
+    adresse: adresse || (r && r.adresse) || (a && !a.retracte && a.adresse) || "", devis: a && !a.retracte ? a.devisNom + ", accepté le " + quand_(new Date(a.date)) : "",
+    garanties: r ? { parfait: ans(1), biennale: ans(2), decennale: ans(10) } : null, assurance: ASSURANCE_DECENNALE
   };
 }
 function photosPv_(c, ids) {                          // les vignettes des photos, pour le PDF
@@ -1731,6 +1755,7 @@ async function pvPdf_(PDFLib, t) {                    // le procès-verbal de r�
   m.ecrire("Après visite des travaux, le maître de l'ouvrage déclare les accepter " + (n ? "avec les réserves ci-dessous." : "sans réserves.") +
            " La réception est prononcée le " + t.dateLong + ", contradictoirement (article 1792-6 du Code civil).", m.police, 10.5);
   if (n) {
+    m.place(54 + (t.reserves[0].photos.some(p => p.octets) ? 175 : 48));  // le titre reste avec la première réserve
     m.titre("Les réserves");
     for (const r of t.reserves) {
       m.place(r.photos.some(p => p.octets) ? 175 : 48);   // le titre de la réserve reste avec sa première rangée de photos
@@ -1785,6 +1810,192 @@ async function pvLeveePdf_(PDFLib, t) {               // le procès-verbal de le
   piedPv_(m, t, "Validé électroniquement");
   return m.finir("Procès-verbal de levée des réserves · demande " + t.reference + " · visite n° " + t.visite.n, "Procès-verbal de levée des réserves - " + t.reference,
                  "Visite du " + t.visite.date + " : " + oui + " réserve(s) levée(s), " + reste + " restante(s), validée par " + t.signature.nom, t.site);
+}
+
+/* --- les réunions de chantier : un compte rendu par réunion ---
+   Pendant les travaux, l'entreprise note dans l'espace chantier la réunion : présents, avancement, points vus (pièce,
+   commentaire, photos, documents, qui doit faire quoi et pour quand), suivi des points des réunions précédentes,
+   prochaine réunion. « Envoyer le compte rendu » le fige : un PDF est établi, rangé dans le dossier de la demande et
+   envoyé au client et à l'entreprise ; le client le retrouve dans « Mon projet ». Pas de signature : le client répond
+   à l'e-mail s'il a une remarque. */
+function pointsOuverts_(c) {                          // les points « à faire » des réunions envoyées, pas encore faits
+  const ouverts = [];
+  (c.reunions || []).forEach(r => r.points.forEach(p => { if (p.qui && !p.fait) ouverts.push({ point: p, reunion: r }); }));
+  return ouverts;
+}
+function nettoyerReunion_(r, c) {
+  r = r || {};
+  const ouverts = {};
+  pointsOuverts_(c).forEach(o => { ouverts[o.point.id] = true; });
+  const deja = {};
+  (c.reunions || []).forEach(x => x.points.forEach(p => { deja[p.id] = true; }));
+  const suivi = {}, src = r.suivi && typeof r.suivi === "object" && !Array.isArray(r.suivi) ? r.suivi : {};
+  Object.keys(src).filter(id => ouverts[id] && src[id] && typeof src[id] === "object").forEach(id => {
+    suivi[id] = { fait: src[id].fait === true, commentaire: texte_(src[id].commentaire, 1000) };
+  });
+  return {
+    date: jourIso_(r.date) || Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"),
+    representant: texte_(r.representant, 80).replace(/\s+/g, " "), participants: texte_(r.participants, 300).replace(/\s+/g, " "),
+    adresse: texte_(r.adresse, 200).replace(/\s+/g, " "), avancement: texte_(r.avancement, 3000),
+    points: (Array.isArray(r.points) ? r.points : []).slice(0, MAX_POINTS).map(x => {
+      let id = String(x && x.id || "").replace(/[^\w-]/g, "").slice(0, 40);
+      if (!id || deja[id]) id = Utilities.getUuid().slice(0, 8);
+      deja[id] = true;
+      return { id: id, piece: texte_(x && x.piece, 80).replace(/\s+/g, " "), texte: texte_(x && x.texte, 2000),
+               fichiers: (Array.isArray(x && x.fichiers) ? x.fichiers : []).map(String).filter(f => c.fichiers[f]).slice(0, MAX_FICHIERS_RESERVE),
+               qui: texte_(x && x.qui, 80).replace(/\s+/g, " "), pour: jourIso_(x && x.pour) };
+    }),
+    suivi: suivi, prochaine: jourIso_(r.prochaine), modifie: new Date().toISOString()
+  };
+}
+function enregistrerReunion_(reference, dossier, brouillon) {
+  const c = modifierChantier_(reference, dossier, c => { c.reunion = nettoyerReunion_(brouillon, c); });
+  return { ok: true, modifie: c.reunion.modifie };
+}
+function abandonnerReunion_(reference, dossier) {
+  modifierChantier_(reference, dossier, c => { if (!c.reunion) return false; c.reunion = null; });
+  return { ok: true };
+}
+function envoyerReunion_(reference, dem, dossier, brouillon) {
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  let c, r;
+  try {
+    const lu = lireChantier_(reference, dossier);
+    c = lu.donnees;
+    if (brouillon) c.reunion = nettoyerReunion_(brouillon, c);   // la dernière version de la saisie, envoyée avec la demande
+    const b = c.reunion;
+    if (!b) return { ok: false, erreur: "Enregistrez d'abord la réunion." };
+    const points = b.points.filter(x => x.texte || x.fichiers.length);
+    const vide = points.find(x => x.texte.length < 3);
+    if (vide) return { ok: false, erreur: "Décrivez le point n° " + (points.indexOf(vide) + 1) + "." };
+    if (!b.representant) return { ok: false, erreur: "Indiquez qui représente l'entreprise." };
+    const suivis = pointsOuverts_(c).filter(o => b.suivi[o.point.id] && (b.suivi[o.point.id].fait || b.suivi[o.point.id].commentaire));
+    if (!points.length && b.avancement.length < 3 && !suivis.length) return { ok: false, erreur: "Le compte rendu est vide : notez l'avancement ou au moins un point." };
+    r = { id: Utilities.getUuid(), n: c.reunions.length + 1, date: b.date, representant: b.representant, participants: b.participants, adresse: b.adresse,
+          avancement: b.avancement, points: points.map((x, k) => Object.assign({ n: k + 1 }, x)), prochaine: b.prochaine,
+          suivi: suivis.map(o => ({ id: o.point.id, reunion: o.reunion.n, point: o.point.n, piece: o.point.piece, texte: o.point.texte, qui: o.point.qui,
+                                    pour: o.point.pour, fait: b.suivi[o.point.id].fait, commentaire: b.suivi[o.point.id].commentaire })),
+          envoyee: { date: new Date().toISOString(), email: dem.email || "" }, pv: "attente" };
+    r.suivi.filter(x => x.fait).forEach(x => {
+      const o = pointsOuverts_(c).find(y => y.point.id === x.id);
+      if (o) o.point.fait = { reunion: r.id, n: r.n, date: r.date, commentaire: x.commentaire };
+    });
+    c.reunions.push(r);
+    c.reunion = null;
+    ecrireChantier_(reference, dossier, lu);
+    PropertiesService.getScriptProperties().setProperty("cr:" + reference + ":" + r.id, JSON.stringify({ etat: "attente", essais: 0 }));
+  } finally {
+    verrou.releaseLock();
+  }
+  const avant = ["Nouvelle demande", "Client contacté", "Visite prévue", "Devis envoyé", "Remarques du client", "Devis accepté"];
+  majTableau_(reference, "Travaux en cours", s => avant.indexOf(s) >= 0, texteChantier_(c, "compte rendu en préparation"), dossier.getUrl(), "Chantier");
+  programmerDocuments_();
+  console.log("Compte rendu de réunion de chantier (" + reference + ", réunion " + r.n + ")");
+  return { ok: true, reunions: c.reunions };
+}
+function texteChantier_(c, fin) {                     // la colonne « Chantier » du tableau
+  const rs = c.reunions || [], der = rs[rs.length - 1];
+  if (!der) return fin || "";
+  return rs.length + " réunion" + (rs.length > 1 ? "s" : "") + " de chantier · dernière le " + jourCourt_(der.date) +
+         (der.prochaine ? " · prochaine le " + jourCourt_(der.prochaine) : "") + (fin ? " · " + fin : "");
+}
+function donneesCr_(reference, dem, c, r) {           // tout ce qu'il faut pour écrire le compte rendu d'une réunion
+  const qui = x => x.qui ? "À faire par " + x.qui + (x.pour ? ", pour le " + jourCourt_(x.pour) : "") : "";
+  return Object.assign(donneesCommunes_(reference, dem, c, r.adresse), {
+    representant: r.representant, participants: r.participants, avancement: r.avancement,
+    reunion: { n: r.n, date: jourCourt_(r.date), dateLong: jourLong_(r.date), envoyee: quand_(new Date(r.envoyee.date)), email: r.envoyee.email },
+    points: r.points.map(x => ({ n: x.n, piece: x.piece, texte: x.texte, action: qui(x), photos: photosPv_(c, x.fichiers), documents: documentsPv_(c, x.fichiers) })),
+    suivi: r.suivi.map(x => ({ titre: "Réunion n° " + x.reunion + ", point n° " + x.point + (x.piece ? " · " + x.piece : ""), texte: x.texte, action: qui(x),
+                               fait: x.fait, commentaire: x.commentaire })),
+    prochaine: r.prochaine ? jourLong_(r.prochaine) : "",
+    ouverts: pointsOuverts_(c).filter(o => o.reunion.n <= r.n).length
+  });
+}
+function envoyerCr_(reference, dem, dossier, t, fichier) {
+  const pieces = [fichier.getBlob()], actions = t.points.filter(x => x.action);
+  const avecEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t.reunion.email);
+  if (avecEmail) envoyer_({
+    to: t.reunion.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
+    subject: NOM + " · compte rendu de la réunion de chantier n° " + t.reunion.n + " (demande " + reference + ")",
+    body: ["Bonjour " + dem.nom + ",", "",
+           "Voici le compte rendu de la réunion de chantier du " + t.reunion.dateLong + " (réunion n° " + t.reunion.n + "), en pièce jointe.",
+           actions.length ? "\nÀ faire :\n" + actions.map(x => "- " + (x.piece ? x.piece + " : " : "") + x.texte + " (" + x.action.replace(/^À faire par /, "") + ")").join("\n") : null,
+           t.prochaine ? "\nProchaine réunion : " + t.prochaine + "." : null, "",
+           "Si vous avez une remarque sur ce compte rendu, répondez simplement à cet e-mail.",
+           "Il reste aussi sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
+           "À bientôt,", NOM + " · " + TELEPHONE].filter(l => l !== null).join("\n")
+  });
+  envoyer_({
+    to: DESTINATAIRE, replyTo: avecEmail ? t.reunion.email : DESTINATAIRE, name: NOM + " · site", attachments: pieces,
+    subject: reference + " · Compte rendu de chantier n° " + t.reunion.n + (avecEmail ? " envoyé à " + dem.nom : " (pas envoyé : demande sans adresse e-mail)"),
+    body: ["Réunion de chantier n° " + t.reunion.n + " du " + t.reunion.dateLong + " (demande " + reference + ", " + dem.nom + "), compte rendu établi par " + t.representant + ".",
+           avecEmail ? "Il a été envoyé à " + t.reunion.email + "." : "La demande n'a pas d'adresse e-mail : envoyez-le vous-même au client.", "",
+           t.points.map(x => "Point n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte + (x.action ? " (" + x.action + ")" : "")).join("\n"),
+           t.ouverts ? "\nPoints encore à faire, toutes réunions confondues : " + t.ouverts + "." : "", "",
+           "Le compte rendu est joint, et rangé dans le dossier de la demande :", dossier.getUrl(), "",
+           "Espace chantier : " + SITE + "chantier.html#" + reference].join("\n")
+  });
+}
+function crHtml_(t) {                                 // le compte rendu sans pdf-lib : le même texte, les photos nommées
+  const fait = x => (x.fait ? "FAIT" : "EN COURS") + (x.commentaire ? " : " + x.commentaire : "");
+  return pageHtml_("Compte rendu de réunion de chantier n° " + t.reunion.n, [
+    ["Demande", t.reference],
+    ["Entreprise", t.entreprise + "\nreprésentée par " + t.representant],
+    ["Maître de l'ouvrage", [t.client.nom, t.client.adresse, t.client.email, t.client.tel].filter(Boolean).join("\n")],
+    ["Adresse du chantier", t.adresse],
+    ["Réunion", "Le " + t.reunion.dateLong + (t.participants ? "\nPrésents : " + t.participants : "")]
+  ].concat(t.avancement ? [["Avancement des travaux", t.avancement]] : [])
+   .concat(t.suivi.map(x => ["Suivi · " + x.titre, x.texte + (x.action ? "\n" + x.action : "") + "\n" + fait(x)]))
+   .concat(t.points.map(x => ["Point n° " + x.n + (x.piece ? " · " + x.piece : ""), x.texte + (x.action ? "\n" + x.action : "") +
+     (x.photos.length ? "\nPhotos : " + x.photos.map(p => p.nom).join(", ") : "") + (x.documents.length ? "\nDocuments : " + x.documents.join(", ") : "")]))
+   .concat(t.prochaine ? [["Prochaine réunion", t.prochaine]] : []),
+   "Compte rendu établi par " + t.representant + " pour " + NOM + ", envoyé le " + t.reunion.envoyee + (t.reunion.email ? " à " + t.reunion.email : "") +
+   ". Pour toute remarque, répondre à l'e-mail qui l'accompagne.");
+}
+async function crPdf_(PDFLib, t) {                    // le compte rendu de réunion de chantier
+  const m = await misePagePdf_(PDFLib);
+  m.ecrire("COMPTE RENDU DE RÉUNION DE CHANTIER", m.gras, 17, m.bleu);
+  m.y -= 4;
+  m.etiquette("RÉUNION N° " + t.reunion.n + " · " + t.reunion.date, m.bleu, "Demande " + t.reference);
+  entetePv_(m, t);
+  m.titre("La réunion");
+  if (t.adresse) m.rangee("Adresse du chantier", t.adresse);
+  if (t.devis) m.rangee("Devis", t.devis);
+  m.rangee("Date", "Le " + t.reunion.dateLong);
+  if (t.participants) m.rangee("Présents", t.participants);
+  if (t.avancement) { m.titre("Avancement des travaux"); m.ecrire(t.avancement, m.police, 10.5); }
+  if (t.suivi.length) {
+    m.place(54 + 62);                                 // le titre reste avec le premier point
+    m.titre("Suivi des points des réunions précédentes");
+    t.suivi.forEach(x => {
+      m.place(48);
+      m.y -= 4;
+      m.ecrire(x.titre, m.gras, 10.5);
+      m.ecrire(x.texte, m.police, 10, m.noir, { x: 12 });
+      if (x.action) m.ecrire(x.action, m.police, 9, m.gris, { x: 12 });
+      m.ecrire((x.fait ? "FAIT" : "EN COURS") + (x.commentaire ? " : " + x.commentaire : ""), m.gras, 9.5, x.fait ? m.vert : m.orange, { x: 12 });
+    });
+  }
+  if (t.points.length) {
+    m.place(54 + (t.points[0].photos.some(p => p.octets) ? 175 : 48));   // le titre reste avec le premier point et ses photos
+    m.titre("Points de la réunion");
+    for (const x of t.points) {
+      m.place(x.photos.some(p => p.octets) ? 175 : 48);
+      m.y -= 4;
+      m.ecrire("Point n° " + x.n + (x.piece ? " · " + x.piece : ""), m.gras, 10.5);
+      m.ecrire(x.texte, m.police, 10, m.noir, { x: 12 });
+      await m.photos(x.photos, { x: 12, parRang: 3 });
+      if (x.documents.length) m.ecrire("Document" + (x.documents.length > 1 ? "s" : "") + " joint" + (x.documents.length > 1 ? "s" : "") + " : " + x.documents.join(", "), m.police, 9, m.gris, { x: 12 });
+      if (x.action) m.ecrire(x.action, m.gras, 9.5, m.orange, { x: 12 });
+    }
+  }
+  if (t.prochaine) { m.titre("Prochaine réunion"); m.ecrire("Le " + t.prochaine + ".", m.gras, 10.5); }
+  m.titre("Diffusion");
+  m.ecrire("Compte rendu établi par " + t.representant + " pour " + t.entreprise.split(" · ")[0] + ", envoyé par e-mail le " + t.reunion.envoyee +
+           (t.reunion.email ? " au maître de l'ouvrage (" + t.reunion.email + ")" : "") + ". Pour toute remarque, répondre à l'e-mail qui l'accompagne.", m.police, 9.5, m.gris);
+  return m.finir("Compte rendu de chantier · demande " + t.reference + " · réunion n° " + t.reunion.n, "Compte rendu de réunion de chantier - " + t.reference,
+                 "Réunion de chantier n° " + t.reunion.n + " du " + t.reunion.date, t.site);
 }
 
 /* --- rappel à l'entreprise : des réserves encore ouvertes à 3 jours de la date limite de levée, puis le lendemain de cette date --- */

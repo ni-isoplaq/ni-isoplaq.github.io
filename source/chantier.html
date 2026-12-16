@@ -161,6 +161,31 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
 .fini{display:grid;gap:10px;justify-items:start;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--ok) 12%,transparent)}
 .fini b{color:var(--ok);font:800 1.1rem/1.2 var(--display)}
 #sg-c{font:700 1.5rem/1 var(--display);letter-spacing:.25em;max-width:9em}
+/* réunions de chantier */
+#v-projet>div:empty{display:none}
+.pre{white-space:pre-line}
+.annonce{padding:.7rem .9rem;border-radius:10px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);font-weight:600}
+.a-faire{display:grid;gap:6px}
+.a-faire ul{margin:0;padding-left:1.2em;display:grid;gap:6px}
+.reserve.sv{border-left-color:color-mix(in srgb,var(--ink) 22%,transparent)}
+.reserve.sv.fait{border-left-color:var(--ok)}
+textarea.court{min-height:64px}
+.suppr{justify-self:center;color:var(--err)}
+/* journal du chantier : un bloc par événement, le plus récent d'abord */
+.journal{display:grid;gap:10px}
+.ev{border:1px solid var(--line);border-left:5px solid var(--yellow);border-radius:12px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.ev.rec{border-left-color:var(--ok)}
+.ev.lev{border-left-color:var(--warn)}
+.ev>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:12px 44px 12px 14px;position:relative;min-height:56px;border-radius:12px}
+.ev>summary::-webkit-details-marker{display:none}
+.ev>summary::after{content:"";position:absolute;right:18px;top:50%;width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:translateY(-70%) rotate(45deg)}
+.ev[open]>summary::after{transform:translateY(-25%) rotate(-135deg)}
+.ev-t{display:grid;gap:2px;flex:1 1 13em}
+.ev-t b{font:800 1rem/1.25 var(--display)}
+.ev-t span{color:var(--muted);font-size:.9rem}
+.ev-c{padding:2px 14px 14px;display:grid;gap:12px}
+.j-liste{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.j-liste li{display:grid;gap:6px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -172,7 +197,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
 
   <section id="v-connexion" hidden>
     <h1>Espace chantier</h1>
-    <p class="intro">Réservé à l’entreprise : la réception des travaux avec le client, ses réserves (photos, documents), leur levée, et les procès-verbaux signés avec un code reçu par e-mail.</p>
+    <p class="intro">Réservé à l’entreprise : les réunions de chantier et leurs comptes rendus, la réception des travaux avec le client, ses réserves (photos, documents), leur levée, et les procès-verbaux signés avec un code reçu par e-mail.</p>
     <form class="carte" id="f-connexion" novalidate>
       <div class="f"><label for="cle">Code d’accès</label>
         <input id="cle" name="cle" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="cle-aide" required>
@@ -197,7 +222,10 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   <section id="v-projet" hidden>
     <button class="lien retour" type="button" id="retour">← Tous les projets</button>
     <div id="fiche"></div>
+    <div id="reunions"></div>
     <div id="reception"></div>
+    <div id="reunion"></div>
+    <div id="journal"></div>
   </section>
 </main>
 
@@ -279,7 +307,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     cle = "";
     ecrireStock(localStorage, K_CLE, null);
     ecrireStock(sessionStorage, K_CLE, null);
-    projet = null; projets = []; route = "";
+    projet = null; projets = []; route = ""; reu = null; vue = "projet";
     $("msg-connexion").textContent = message || "";
     voir("v-connexion");
     if (location.hash) history.replaceState(null, "", location.pathname);
@@ -321,7 +349,14 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   let projets = [], filtre = "cours";
   const aLever = r => r.restantes == null ? r.reserves : r.restantes;
   const termine = p => p.reception && p.reception.etat === "signee" && !aLever(p.reception);   // réceptionné, sans réserve à lever
-  const enCours = p => !termine(p) && (p.devis || p.reception || /accept|travaux|réception/i.test(p.statut));
+  const enCours = p => !termine(p) && (p.devis || p.reception || p.reunions || /accept|travaux|réception/i.test(p.statut));
+  function reunionsProjet(p) {                       // sous l'état : les réunions de chantier du projet
+    const ru = p.reunions;
+    if (!ru) return "";
+    const t = [ru.n ? pluriel(ru.n, "réunion") + " de chantier, la dernière le " + jourCourt(ru.derniere) : "", ru.brouillon ? "réunion en cours de saisie" : "",
+               ru.prochaine && ru.prochaine >= jourIso() ? "prochaine le " + jourCourt(ru.prochaine) : ""].filter(Boolean).join(" · ");
+    return `<span class="meta">${t.charAt(0).toUpperCase() + t.slice(1)}</span>`;
+  }
   function etatProjet(p) {
     const r = p.reception;
     if (r && r.etat === "signee") {
@@ -339,7 +374,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     const vus = projets.filter(p => (filtre === "tous" || enCours(p)) &&
       (!q || [p.reference, p.nom, p.commune, p.cp].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q)));
     $("liste").innerHTML = vus.map(p => `<li><button type="button" data-ref="${echapper(p.reference)}"><b>${echapper(p.nom || "Sans nom")}</b>` +
-      `<span class="meta">${echapper(p.reference)}${p.commune ? " · " + echapper(p.cp + " " + p.commune) : ""}${p.date ? " · demande du " + jourCourt(p.date) : ""}</span>${etatProjet(p)}</button></li>`).join("");
+      `<span class="meta">${echapper(p.reference)}${p.commune ? " · " + echapper(p.cp + " " + p.commune) : ""}${p.date ? " · demande du " + jourCourt(p.date) : ""}</span>${etatProjet(p)}${reunionsProjet(p)}</button></li>`).join("");
     const vide = $("liste-vide");
     vide.hidden = vus.length > 0;
     vide.textContent = !projets.length ? "Aucune demande pour l’instant." : q ? "Aucun projet ne correspond à cette recherche." :
@@ -385,55 +420,71 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   });
   $("retour").addEventListener("click", () => {
     enregistrerMaintenant();
-    if (history.state && history.state.projet) history.back(); else ouvrirProjets();
+    if (vue === "reunion") allerProjet(projet ? projet.reference : route.split("/")[0]);
+    else if (history.state && history.state.projet) history.back(); else ouvrirProjets();
   });
-  const FORME_REF = /^NI-\d{6}-[2-9A-HJKMNP-Z]{4}$/;
+  // les adresses : #référence (le projet), #référence/reunion (la réunion de chantier en cours de saisie)
+  const FORME_ROUTE = /^(NI-\d{6}-[2-9A-HJKMNP-Z]{4})(\/reunion)?$/;
   function aiguiller() {
     if (!cle) return;
-    const h = decodeURIComponent(location.hash.slice(1));
-    const cible = FORME_REF.test(h) ? h : "liste";
+    const h = decodeURIComponent(location.hash.slice(1)), m = FORME_ROUTE.exec(h);
+    const cible = m ? h : "liste";
     if (cible === route) return;
     enregistrerMaintenant();
     if ($("signer").open) $("signer").close();
-    if (cible === "liste") ouvrirProjets(); else ouvrirProjet(cible);
+    if (!m) ouvrirProjets(); else ouvrirProjet(m[1], m[2] ? "reunion" : "");
+  }
+  function allerProjet(ref) {                        // de la réunion au projet : en revenant en arrière si l'on vient de lui
+    if (history.state && history.state.reunion) history.back();
+    else { history.replaceState(null, "", "#" + ref); ouvrirProjet(ref); }
   }
   window.addEventListener("popstate", aiguiller);
   window.addEventListener("hashchange", aiguiller);
 
   /* ---------- un projet : le client, son devis, la réception ---------- */
-  let projet = null, rec = null, lev = null, fichiers = {}, version = 0, attente = {}, suiviPv = 0;
-  // ce qui se saisit : la réception, puis, une fois signée, la visite de levée des réserves
+  let projet = null, rec = null, lev = null, reu = null, fichiers = {}, version = 0, attente = {}, suiviPv = 0, vue = "projet", annonce = null;
+  // ce qui se saisit : sur la page du projet, la réception, puis, une fois signée, la visite de levée des réserves ;
+  // sur sa page à elle (#référence/reunion), la réunion de chantier
   const enLevee = () => !!(rec && rec.signee);
-  const saisie = () => enLevee() ? lev : rec;
-  const cleBrouillon = () => K_BROUILLON + projet.reference + (enLevee() ? ":levee" : "");
-  async function ouvrirProjet(reference) {
-    route = reference;
+  const mode = () => vue === "reunion" ? "reunion" : enLevee() ? "levee" : "reception";
+  const saisie = () => ({ reunion: reu, levee: lev, reception: rec })[mode()];
+  const cleBrouillon = () => K_BROUILLON + projet.reference + ({ reunion: ":reunion", levee: ":levee", reception: "" })[mode()];
+  const nbEnvoyes = () => mode() === "levee" ? projet.levees.length : mode() === "reunion" ? (projet.reunions || []).length : 0;
+  async function ouvrirProjet(reference, sous = "", deja = null) {
+    const cible = reference + (sous ? "/reunion" : "");
+    route = cible;
+    vue = sous ? "reunion" : "projet";
     clearTimeout(suiviPv);
     voir("v-projet");
+    $("retour").textContent = sous ? "← Retour au projet" : "← Tous les projets";
+    ["reunions", "reception", "reunion", "journal"].forEach(id => { $(id).innerHTML = ""; });
+    if (deja) { afficherProjet(deja); return; }          // le projet déjà chargé : la réunion s'ouvre tout de suite
     $("fiche").innerHTML = '<div class="charge"><span class="spin" aria-hidden="true"></span>Chargement du projet…</div>';
-    $("reception").innerHTML = "";
     try {
       const r = await appeler({ action: "chantier-projet", reference });
-      if (route !== reference) return;                   // entre-temps, un autre projet ou la liste
+      if (route !== cible) return;                       // entre-temps, un autre projet ou la liste
       if (!r.ok) throw new Error(r.erreur);
       afficherProjet(r.projet);
     } catch (err) {
-      if (!cle || route !== reference) return;
+      if (!cle || route !== cible) return;
       $("fiche").innerHTML = `<div class="carte"><p class="msg">${echapper(err.message)}</p><button class="btn btn-o petit" type="button" id="reessayer-projet">Réessayer</button></div>`;
-      $("reessayer-projet").onclick = () => ouvrirProjet(reference);
+      $("reessayer-projet").onclick = () => ouvrirProjet(reference, sous);
     }
   }
+  const contacts = p => `<p class="contact">${p.tel ? `<a href="tel:${echapper(p.tel.replace(/[^\d+]/g, ""))}">${echapper(p.tel)}</a>` : ""}` +
+    `${p.email ? `<a href="mailto:${echapper(p.email)}">${echapper(p.email)}</a>` : ""}<a href="${echapper(p.dossierUrl)}" target="_blank" rel="noopener">Dossier Drive</a></p>`;
   function afficherProjet(p) {
     projet = p;
     fichiers = p.fichiers || {};
     attente = {};
-    lev = null;
+    rec = lev = reu = null;
+    if (vue === "reunion") { afficherReunion(); return; }
     const d = p.devis;
     $("fiche").innerHTML = `<div class="carte fiche"><p class="ref">${echapper(p.reference)}${p.date ? " · demande du " + jourCourt(p.date) : ""} · ${echapper(p.statut)}</p>` +
-      `<h1>${echapper(p.nom)}</h1><p class="contact">${p.tel ? `<a href="tel:${echapper(p.tel.replace(/[^\d+]/g, ""))}">${echapper(p.tel)}</a>` : ""}` +
-      `${p.email ? `<a href="mailto:${echapper(p.email)}">${echapper(p.email)}</a>` : ""}<a href="${echapper(p.dossierUrl)}" target="_blank" rel="noopener">Dossier Drive</a></p>` +
+      `<h1>${echapper(p.nom)}</h1>${contacts(p)}` +
       (d ? `<p class="devis">Devis accepté le ${dateHeure(d.date)} par ${echapper(d.signataire)} : ${echapper(d.nom)}${d.adresse ? "<br>" + echapper(d.adresse) : ""}</p>`
          : `<p class="devis sans">Pas de devis accepté sur le site (devis signé sur papier ?) : la réception reste possible.</p>`) + "</div>";
+    afficherReunions();
     const r = p.reception;
     if (r && r.signee) { ecrireStock(localStorage, K_BROUILLON + p.reference, null); afficherSignee(); return; }
     // le brouillon de ce téléphone, s'il n'a pas pu être envoyé, l'emporte sur celui du programme Google
@@ -454,6 +505,8 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     else if (!r) etatSauve("Pas encore enregistrée.");
     else etatSauve("Enregistrée le " + dateHeure(r.modifie) + ".");
     chargerVignettes(rec.reserves.flatMap(x => x.fichiers));
+    afficherJournal();
+    suivrePv();
   }
 
   /* ---------- la réception : formulaire et réserves ---------- */
@@ -548,7 +601,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     });
     afficherTuiles(x, li);
   }
-  const nomCourt = f => String(f.nom || "Document").replace(/^(Réception|Levée) [\d-]+ [\dh]+ \d+ - /, "");
+  const nomCourt = f => String(f.nom || "Document").replace(/^(Réception|Levée|Réunion) [\d-]+ [\dh]+ \d+ - /, "");
   const tuileFixe = (id, alt) => {                   // une photo ou un document déjà envoyé, sans bouton
     const f = fichiers[id] || {};
     return f.type === "photo" ? `<div class="tuile" data-f="${echapper(id)}" data-alt="${echapper(alt)}">${f.apercu ? `<img src="${f.apercu}" alt="${echapper(alt)}">` : '<span class="spin" aria-hidden="true"></span>'}</div>`
@@ -574,12 +627,13 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   const envoisEnCours = () => Object.values(attente).some(l => l.some(t => !t.erreur));
   function ajouterFichiers(x, liste) {
     liste.forEach(f => {
-      const t = { n: "e" + (++nEnvoi), fichier: f, erreur: "", apercu: "", etape: enLevee() ? "levee" : "" };
+      const t = { n: "e" + (++nEnvoi), fichier: f, erreur: "", apercu: "", etape: mode() === "reception" ? "" : mode() };
       (attente[x.id] = attente[x.id] || []).push(t);
       afficherTuiles(x);
       file(() => envoyerFichier(x, t));
     });
   }
+  const contient = x => ({ levee: () => !!lev && lev.reserves[x.id] === x, reunion: () => !!reu && reu.points.includes(x), reception: () => !!rec && rec.reserves.includes(x) })[mode()]();
   async function envoyerFichier(x, t) {
     const ref = projet && projet.reference;
     try {
@@ -604,7 +658,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       if (!projet || projet.reference !== ref) return;
       fichiers[r.fichier.id] = Object.assign({}, r.fichier, { apercu: t.apercu });
       attente[x.id] = (attente[x.id] || []).filter(y => y !== t);
-      if (enLevee() ? !!lev && lev.reserves[x.id] === x : rec.reserves.includes(x)) { x.fichiers.push(r.fichier.id); changer(); }
+      if (contient(x)) { x.fichiers.push(r.fichier.id); changer(); }
       afficherTuiles(x);
     } catch (err) {
       t.erreur = err instanceof HorsLigne ? "Pas de réseau" : err.message;
@@ -651,47 +705,48 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       if (f && f.apercu && !t.querySelector("img")) t.innerHTML = `<img src="${f.apercu}" alt="${echapper(t.dataset.alt || "Photo")}">`;
     });
     const s = saisie();
-    if (s) (enLevee() ? Object.values(s.reserves) : s.reserves).forEach(x => afficherTuiles(x));
+    if (s) (mode() === "levee" ? Object.values(s.reserves) : mode() === "reunion" ? s.points : s.reserves).forEach(x => afficherTuiles(x));
   }
 
   /* ---------- l'enregistrement : sur le téléphone tout de suite, au programme Google 1 seconde après ---------- */
   let minuteur = 0, envoi = null, relance = 0;
   function etatSauve(texte, erreur, enCours) {
-    const s = $("rc-sauve") || $("lv-sauve");
+    const s = $("rc-sauve") || $("lv-sauve") || $("ru-sauve");
     if (!s) return;
     s.className = "sauve" + (erreur ? " err" : "");
     s.innerHTML = (enCours ? '<span class="spin" aria-hidden="true"></span>' : "") + echapper(texte);
   }
   function changer() {
     version++;
-    ecrireStock(localStorage, cleBrouillon(), JSON.stringify({ rec: saisie(), base, nonEnvoye: true, visites: enLevee() ? projet.levees.length : 0 }));
+    ecrireStock(localStorage, cleBrouillon(), JSON.stringify({ rec: saisie(), base, nonEnvoye: true, visites: nbEnvoyes() }));
     etatSauve("Modifications en cours…");
     clearTimeout(minuteur);
     minuteur = setTimeout(enregistrerMaintenant, 1200);
   }
-  async function enregistrerMaintenant() {
+  async function enregistrerMaintenant(force) {      // force : la réception par défaut est enregistrée même sans modification (avant la signature)
     clearTimeout(minuteur);
     clearTimeout(relance);
     if (!projet || !saisie()) return true;
     if (envoi) { await envoi; }
     const s = saisie();
     if (!projet || !s) return true;
-    const levee = enLevee(), cle = cleBrouillon();
+    const m = mode(), levee = m === "levee", cle = cleBrouillon();
     let local = null;
     try { local = JSON.parse(lireStock(localStorage, cle) || "null"); } catch (e) {}
-    if ((!local || !local.nonEnvoye) && (base || levee)) return true;   // rien de neuf, et la saisie est déjà chez le programme Google
-    const ref = projet.reference, v = version, copie = levee ? copieLevee() : JSON.parse(JSON.stringify(rec));
+    if ((!local || !local.nonEnvoye) && (base || m !== "reception" || !force)) return true;   // rien de neuf (ou rien de saisi), rien à envoyer
+    const ref = projet.reference, v = version, copie = levee ? copieLevee() : JSON.parse(JSON.stringify(s));
     const pareil = () => projet && projet.reference === ref && saisie() === s;
     etatSauve("Enregistrement…", false, true);
     envoi = (async () => {
       try {
-        const r = await appeler(levee ? { action: "chantier-levee", reference: ref, levee: copie } : { action: "chantier-reception", reference: ref, reception: copie });
-        if (!levee && r.signee) { ecrireStock(localStorage, cle, null); if (projet && projet.reference === ref) ouvrirProjet(ref); return false; }
+        const r = await appeler(levee ? { action: "chantier-levee", reference: ref, levee: copie } : m === "reunion" ? { action: "chantier-reunion", reference: ref, reunion: copie }
+                                       : { action: "chantier-reception", reference: ref, reception: copie });
+        if (m === "reception" && r.signee) { ecrireStock(localStorage, cle, null); if (projet && projet.reference === ref) ouvrirProjet(ref); return false; }
         if (!r.ok) throw new Error(r.erreur || "Enregistrement refusé");
         if (!pareil()) return true;
         base = r.modifie;
         if (version === v) {
-          ecrireStock(localStorage, cle, JSON.stringify({ rec: s, base, nonEnvoye: false, visites: levee ? projet.levees.length : 0 }));
+          ecrireStock(localStorage, cle, JSON.stringify({ rec: s, base, nonEnvoye: false, visites: nbEnvoyes() }));
           etatSauve("Enregistrée à " + new Date(r.modifie).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h") + ".");
         }
         return true;
@@ -705,7 +760,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     })();
     const fait = await envoi;
     envoi = null;
-    if (fait && pareil() && version !== v) return enregistrerMaintenant();
+    if (fait && pareil() && version !== v) return enregistrerMaintenant(force);
     return fait;
   }
   window.addEventListener("online", () => { if (projet && saisie()) enregistrerMaintenant(); });
@@ -774,7 +829,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     if ($("sg-nom").value.trim().length < 2) { m.textContent = "Indiquez les nom et prénom du client."; return; }
     b.disabled = $("sg-renvoi").disabled = true;
     try {
-      if (!(await enregistrerMaintenant())) throw new Error((levee ? "La levée des réserves" : "La réception") + " n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
+      if (!(await enregistrerMaintenant(true))) throw new Error((levee ? "La levée des réserves" : "La réception") + " n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
       const r = await appeler(levee ? { action: "chantier-levee-code", reference: projet.reference, choix } : { action: "chantier-reception-code", reference: projet.reference });
       if (!levee && r.signee) { $("signer").close(); ouvrirProjet(projet.reference); return; }
       if (!r.ok) throw new Error(r.erreur);
@@ -825,17 +880,6 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       : r.pv === "echec" ? `<p class="msg">Le procès-verbal n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
       : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal en préparation : il arrive par e-mail dans quelques minutes.</p>`;
   }
-  function htmlVisites() {
-    return (projet.levees || []).map(v => {
-      const oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
-      return `<li><b>Visite n° ${v.n} du ${jourLong(v.date)}</b>` +
-        `<span>${[oui ? accorde(oui, "levée", "validée") : "", non ? accorde(non, "levée", "non validée") : ""].filter(Boolean).join(", ")} · ` +
-        `validée par ${echapper(v.signee.nom)} le ${dateHeure(v.signee.date)}</span><div class="pv">` +
-        (v.pvUrl && !pvAttente(v.pv) ? `<a class="btn btn-o petit" href="${echapper(v.pvUrl)}" target="_blank" rel="noopener">${ICONE_DOC}Procès-verbal de levée n° ${v.n}</a>`
-          : v.pv === "echec" ? `<p class="msg">Le procès-verbal de levée n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
-          : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal de levée en préparation : il arrive par e-mail dans quelques minutes.</p>`) + "</div></li>";
-    }).join("");
-  }
   const etatReserve = x => x.etat === "levee" ? `<span class="etat sig">Levée le ${jourCourt(x.levee.date)}</span>`
     : x.refus ? `<span class="etat lev">À lever · levée non validée le ${jourCourt(x.refus.date)}</span>` : `<span class="etat">À lever</span>`;
   function afficherSignee() {
@@ -855,6 +899,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     </div>` + (n ? carteLevee(ouvertes) : "");
     lev = null;
     if (ouvertes.length) brancherLevee(ouvertes);
+    afficherJournal();
     suivrePv();
     chargerVignettes(r.reserves.flatMap(x => x.fichiers).concat(lev ? Object.values(lev.reserves).flatMap(y => y.fichiers) : []));
   }
@@ -865,7 +910,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     let h = `<div class="carte" id="levee"><h2>Levée des réserves</h2>` +
       (k ? `<p>${k === n ? (n > 1 ? "Les " + n + " réserves restent" : "La réserve reste") : pluriel(k, "réserve") + " sur " + n + (k > 1 ? " restent" : " reste")} à lever, au plus tard le <b>${jourLong(r.delai)}</b>.</p>`
          : `<span class="badge">Toutes les réserves sont levées</span><p>Le chantier est terminé : ${n > 1 ? "les " + n + " réserves notées à la réception sont levées" : "la réserve notée à la réception est levée"}.</p>`) +
-      (visites.length ? `<ul class="visites" id="lv-visites">${htmlVisites()}</ul>` : "");
+      (visites.length ? `<p class="note">${visites.length > 1 ? "Les " + visites.length + " visites de levée, leurs photos et leurs procès-verbaux sont" : "La visite de levée, ses photos et son procès-verbal sont"} dans le journal du chantier, plus bas.</p>` : "");
     if (k) h += `<h3>${visites.length ? "Nouvelle visite de levée" : "Visite de levée des réserves"}</h3>
       <p class="note">Avec le client : cochez chaque réserve reprise, décrivez les travaux réalisés et ajoutez une photo après travaux. Le client valide ensuite chaque levée sur ce téléphone.</p>
       <div class="row2">
@@ -1017,11 +1062,276 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     afficherSignee();
   }
 
-  /* ---------- les procès-verbaux en préparation : on regarde de temps en temps s'ils sont prêts ---------- */
+  /* ---------- les réunions de chantier : la carte du projet, puis leur page (#référence/reunion) ---------- */
+  const pointsOuverts = () => (projet.reunions || []).flatMap(x => x.points.filter(p => p.qui && !p.fait).map(p => ({ p, x })));
+  const quiPour = p => `${echapper(p.qui)}${p.pour ? ", pour le " + jourCourt(p.pour) : ""}`;
+  function brouillonReunion() {                       // une réunion en cours de saisie : chez le programme Google, ou sur ce téléphone seulement
+    let local = null;
+    try { local = JSON.parse(lireStock(localStorage, K_BROUILLON + projet.reference + ":reunion") || "null"); } catch (e) {}
+    return !!projet.reunion || !!(local && local.nonEnvoye && local.visites === (projet.reunions || []).length);
+  }
+  function afficherReunions() {
+    const rs = projet.reunions || [], n = rs.length, der = rs[n - 1], ouverts = pointsOuverts(), enCours = brouillonReunion();
+    const prochaine = der && der.prochaine && der.prochaine >= jourIso() ? der.prochaine : "";
+    const mot = annonce && annonce.ref === projet.reference ? annonce.texte : "";
+    annonce = null;
+    $("reunions").innerHTML = `<div class="carte" id="reunions-c"><h2>Réunions de chantier</h2>` +
+      `<p>${n ? `${pluriel(n, "réunion")}, la dernière le ${jourLong(der.date)}.` : "Aucune réunion de chantier pour l’instant."}${prochaine ? ` Prochaine réunion : <b>${jourLong(prochaine)}</b>.` : ""}</p>` +
+      (mot ? `<p class="annonce" role="status">${echapper(mot)}</p>` : "") +
+      (ouverts.length ? `<div class="a-faire"><p class="mini">${pluriel(ouverts.length, "point")} à faire</p><ul>${ouverts.map(o =>
+        `<li>${o.p.piece ? "<b>" + echapper(o.p.piece) + "</b> : " : ""}${echapper(o.p.texte)} <span class="note">(${quiPour(o.p)} · réunion n° ${o.x.n})</span></li>`).join("")}</ul></div>` : "") +
+      `<button class="btn ${enCours ? "btn-y" : "btn-o"}" type="button" id="ru-ouvrir">${enCours ? "Reprendre la réunion en cours" : "Nouvelle réunion de chantier"}</button>` +
+      (!n && !enCours ? `<p class="note">Sur le chantier, avec le client : notez l’avancement, les points vus (photos, documents), qui fait quoi et pour quand. Le compte rendu en PDF lui est envoyé par e-mail.</p>` : "") +
+      "</div>";
+    $("ru-ouvrir").addEventListener("click", () => {
+      const ref = projet.reference;
+      enregistrerMaintenant();
+      history.pushState({ projet: ref, reunion: true }, "", "#" + ref + "/reunion");
+      ouvrirProjet(ref, "reunion", projet);
+    });
+  }
+  function preparerReunion() {                        // le brouillon : celui du téléphone s'il n'a pas pu partir, sinon celui du programme Google
+    const b = projet.reunion, rs = projet.reunions || [], der = rs[rs.length - 1], r = projet.reception, d = projet.devis;
+    let local = null;
+    try { local = JSON.parse(lireStock(localStorage, cleBrouillon()) || "null"); } catch (e) {}
+    const garder = !!(local && local.nonEnvoye && local.rec && local.visites === rs.length && (!b || !local.base || local.base === b.modifie));
+    reu = garder ? local.rec : b ? JSON.parse(JSON.stringify(b))
+      : { date: jourIso(), representant: lireStock(localStorage, K_REP) || (der && der.representant) || (r && r.representant) || "", participants: (der && der.participants) || "",
+          adresse: (der && der.adresse) || (r && r.adresse) || (d && d.adresse) || [projet.cp, projet.commune].filter(Boolean).join(" "), avancement: "", points: [], suivi: {}, prochaine: "" };
+    ["date", "representant", "participants", "adresse", "avancement", "prochaine"].forEach(k => { reu[k] = reu[k] || ""; });
+    if (!reu.date) reu.date = jourIso();
+    reu.points = (reu.points || []).map(x => ({ id: x.id, piece: x.piece || "", texte: x.texte || "", fichiers: (x.fichiers || []).filter(id => fichiers[id]), qui: x.qui || "", pour: x.pour || "" }));
+    const avant = reu.suivi || {};
+    reu.suivi = {};
+    pointsOuverts().forEach(o => { const y = avant[o.p.id]; reu.suivi[o.p.id] = { fait: !!(y && y.fait), commentaire: (y && y.commentaire) || "" }; });
+    base = b ? b.modifie : "";
+    version = 0;
+    return garder;
+  }
+  function afficherReunion() {
+    const n = (projet.reunions || []).length + 1, deCeTelephone = preparerReunion(), ouverts = pointsOuverts();
+    $("fiche").innerHTML = `<div class="carte fiche"><p class="ref">${echapper(projet.reference)} · ${echapper(projet.nom)}</p><h1>Réunion de chantier n° ${n}</h1>${contacts(projet)}</div>`;
+    $("reunion").innerHTML = `<div class="carte" id="ru">
+      <div class="row2">
+        <div class="f"><label for="ru-date">Date de la réunion</label><input type="date" id="ru-date"></div>
+        <div class="f"><label for="ru-rep">Représentant de l’entreprise</label><input id="ru-rep" autocomplete="name" placeholder="Prénom Nom"></div>
+      </div>
+      <div class="f"><label for="ru-pres">Présents</label><input id="ru-pres" autocomplete="off" placeholder="${echapper(projet.nom || "Le client")}, le plombier…"></div>
+      <div class="f"><label for="ru-adr">Adresse du chantier</label><input id="ru-adr" autocomplete="street-address"></div>
+      <div class="f"><label for="ru-av">Avancement des travaux</label><textarea id="ru-av" placeholder="Cloisons de la salle de bain montées, bandes posées ; plafond de la cuisine en cours…"></textarea></div>
+      ${ouverts.length ? `<h3>Points à faire des réunions précédentes</h3><p class="note">Cochez ceux qui sont faits. Le commentaire figure au compte rendu.</p><ol class="reserves" id="ru-suivi"></ol>` : ""}
+      <h3 id="ru-titre-p"></h3>
+      <ol class="reserves" id="ru-points"></ol>
+      <button class="btn btn-o ajout" type="button" id="ru-ajout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter un point</button>
+      <div class="f"><label for="ru-proch">Prochaine réunion (facultatif)</label><input type="date" id="ru-proch"></div>
+      <p class="sauve" id="ru-sauve" aria-live="polite"></p>
+      <div class="signer-z">
+        <button class="btn btn-y" type="button" id="ru-envoyer">Envoyer le compte rendu</button>
+        <p class="note">${projet.email ? `Le compte rendu en PDF est envoyé par e-mail au client (${echapper(projet.email)}) et à vous ; le client le retrouve aussi sur le site, dans «&nbsp;Mon projet&nbsp;». Une fois envoyé, il ne se modifie plus.`
+          : "Cette demande n’a pas d’adresse e-mail : le compte rendu en PDF vous est envoyé, à transmettre vous-même au client."}</p>
+        <button class="lien suppr" type="button" id="ru-suppr">Supprimer cette réunion</button>
+      </div>
+      <datalist id="qui-liste"><option value="{{nom}}"><option value="${echapper(projet.nom || "")}"></datalist>
+    </div>`;
+    [["ru-date", "date"], ["ru-rep", "representant"], ["ru-pres", "participants"], ["ru-adr", "adresse"], ["ru-av", "avancement"], ["ru-proch", "prochaine"]].forEach(([id, k]) => {
+      $(id).value = reu[k];
+      $(id).addEventListener("input", e => { reu[k] = e.target.value; if (k === "representant") ecrireStock(localStorage, K_REP, reu.representant.trim()); changer(); });
+    });
+    ouverts.forEach(o => $("ru-suivi").append(carteSuivi(o)));
+    reu.points.forEach(x => $("ru-points").append(cartePoint(x)));
+    majPoints();
+    $("ru-ajout").addEventListener("click", () => {
+      const x = { id: Math.random().toString(36).slice(2, 10), piece: "", texte: "", fichiers: [], qui: "", pour: "" };
+      reu.points.push(x);
+      $("ru-points").append(cartePoint(x));
+      majPoints();
+      changer();
+      $("ru-points").lastElementChild.querySelector("input").focus();
+    });
+    $("ru-envoyer").addEventListener("click", envoyerReunion);
+    $("ru-suppr").addEventListener("click", supprimerReunion);
+    if (deCeTelephone) changer();
+    else if (projet.reunion) etatSauve("Enregistrée le " + dateHeure(projet.reunion.modifie) + ".");
+    else etatSauve("Pas encore enregistrée.");
+    chargerVignettes(reu.points.flatMap(x => x.fichiers));
+  }
+  function majPoints() {
+    const n = reu.points.length;
+    $("ru-titre-p").textContent = n ? (n > 1 ? "Les " + n + " points de la réunion" : "Le point de la réunion") : "Points de la réunion";
+    document.querySelectorAll("#ru-points .reserve").forEach((li, k) => { li.querySelector(".r-n").textContent = "Point n° " + (k + 1); });
+  }
+  function carteSuivi(o) {                            // un point « à faire » d'une réunion précédente : fait, ou pas encore
+    const y = reu.suivi[o.p.id], li = document.createElement("li"), id = "sv-" + o.p.id;
+    li.className = "reserve sv" + (y.fait ? " fait" : "");
+    li.dataset.suivi = o.p.id;
+    li.innerHTML = `<div class="r-tete"><h3>Réunion n° ${o.x.n}, point n° ${o.p.n}${o.p.piece ? " · " + echapper(o.p.piece) : ""}</h3></div>
+      <p class="pre">${echapper(o.p.texte)}</p>
+      <p class="note">À faire par ${quiPour(o.p)}</p>
+      <label class="case"><input type="checkbox" data-fait><span>Fait</span></label>
+      <div class="f"><label for="${echapper(id)}">Commentaire (facultatif)</label><textarea class="court" id="${echapper(id)}" placeholder="Fait le…, reste à…"></textarea></div>`;
+    const caseF = li.querySelector("[data-fait]"), texte = li.querySelector("textarea");
+    caseF.checked = y.fait;
+    texte.value = y.commentaire;
+    caseF.addEventListener("change", () => { y.fait = caseF.checked; li.classList.toggle("fait", y.fait); changer(); });
+    texte.addEventListener("input", () => { y.commentaire = texte.value; changer(); });
+    return li;
+  }
+  function cartePoint(x) {
+    const li = document.createElement("li");
+    li.className = "reserve pt";
+    li.dataset.id = x.id;
+    li.innerHTML = `<div class="r-tete"><h3 class="r-n"></h3><button class="lien" type="button" data-suppr>Supprimer</button></div>
+      <div class="f"><label for="pp-${x.id}">Pièce ou sujet</label><input id="pp-${x.id}" list="pieces" autocomplete="off" placeholder="Cuisine, plomberie, planning…"></div>
+      <div class="f"><label for="pt-${x.id}">Ce qui a été vu ou décidé</label><textarea id="pt-${x.id}" placeholder="Emplacement des spots validé avec le client ; prévoir une trappe de visite…"></textarea></div>
+      <div class="photos"></div>
+      ${BOUTONS_FICHIERS}
+      <div class="row2">
+        <div class="f"><label for="pq-${x.id}">À faire par (facultatif)</label><input id="pq-${x.id}" list="qui-liste" autocomplete="off" placeholder="{{nom}}, le client…"></div>
+        <div class="f"><label for="pd-${x.id}">Pour le</label><input type="date" id="pd-${x.id}"></div>
+      </div>`;
+    [["pp-", "piece"], ["pt-", "texte"], ["pq-", "qui"], ["pd-", "pour"]].forEach(([p, k]) => {
+      const champ = li.querySelector("#" + p + x.id);
+      champ.value = x[k];
+      champ.addEventListener("input", () => { x[k] = champ.value; changer(); });
+    });
+    li.querySelector("[data-suppr]").addEventListener("click", () => {
+      if ((x.texte.trim() || x.fichiers.length) && !confirm("Supprimer ce point, son texte et ses photos ?")) return;
+      reu.points = reu.points.filter(y => y !== x);
+      delete attente[x.id];
+      li.remove();
+      majPoints();
+      changer();
+    });
+    brancherFichiers(li, x);
+    return li;
+  }
+  function verifierReunion() {
+    if (envoisEnCours()) return "Des photos sont encore en cours d’envoi : attendez qu’elles soient toutes envoyées.";
+    if (Object.values(attente).some(l => l.length)) return "Une photo ou un document n’a pas pu être envoyé : réessayez-le ou retirez-le.";
+    if (!reu.date) return "Indiquez la date de la réunion.";
+    if (!reu.representant.trim()) return "Indiquez qui représente l’entreprise.";
+    const ps = reu.points.filter(x => x.texte.trim() || x.fichiers.length), vide = ps.find(x => x.texte.trim().length < 3);
+    if (vide) return `Décrivez le point n° ${reu.points.indexOf(vide) + 1}.`;
+    const suivis = Object.values(reu.suivi).filter(y => y.fait || y.commentaire.trim());
+    if (!ps.length && reu.avancement.trim().length < 3 && !suivis.length) return "Le compte rendu est vide : notez l’avancement ou au moins un point.";
+    return "";
+  }
+  async function envoyerReunion() {
+    const manque = verifierReunion();
+    if (manque) { etatSauve(manque, true); $("ru-sauve").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    const n = (projet.reunions || []).length + 1, ref = projet.reference, b = $("ru-envoyer");
+    if (!confirm(`Envoyer le compte rendu de la réunion n° ${n} ${projet.email ? "à " + projet.nom + " (" + projet.email + ")" : "(il vous est envoyé : la demande n’a pas d’adresse e-mail)"} ? Il ne pourra plus être modifié.`)) return;
+    b.disabled = true;
+    clearTimeout(minuteur);
+    clearTimeout(relance);
+    try {
+      if (envoi) await envoi;
+      etatSauve("Envoi du compte rendu…", false, true);
+      const r = await appeler({ action: "chantier-reunion-envoyer", reference: ref, reunion: JSON.parse(JSON.stringify(reu)) });
+      if (!r.ok) throw new Error(r.erreur || "Envoi refusé.");
+      ecrireStock(localStorage, K_BROUILLON + ref + ":reunion", null);
+      reu = null;
+      annonce = { ref, texte: `Compte rendu de la réunion n° ${n} enregistré : le PDF est envoyé par e-mail ${projet.email ? "au client et à vous" : "à vous"} dans quelques minutes.` };
+      allerProjet(ref);
+    } catch (err) {
+      if (projet && projet.reference === ref && reu) etatSauve(err instanceof HorsLigne ? "Pas de réseau : le compte rendu n’est pas parti. La saisie est gardée sur ce téléphone : réessayez dès le retour de la connexion." : err.message, true);
+    } finally { b.disabled = false; }
+  }
+  async function supprimerReunion() {
+    if (!confirm("Supprimer cette réunion en cours de saisie ? Les photos restent dans le dossier Drive de la demande.")) return;
+    const ref = projet.reference, b = $("ru-suppr");
+    b.disabled = true;
+    clearTimeout(minuteur);
+    clearTimeout(relance);
+    try {
+      if (envoi) await envoi;
+      const r = await appeler({ action: "chantier-reunion-abandonner", reference: ref });
+      if (!r.ok) throw new Error(r.erreur || "Refusé.");
+      ecrireStock(localStorage, K_BROUILLON + ref + ":reunion", null);
+      reu = null;
+      allerProjet(ref);
+    } catch (err) {
+      if (projet && projet.reference === ref && reu) etatSauve(err instanceof HorsLigne ? "Pas de réseau : réessayez dans un instant." : err.message, true);
+    } finally { b.disabled = false; }
+  }
+
+  /* ---------- le journal du chantier : un bloc par événement (réunion, réception, visite de levée), le plus récent d'abord ---------- */
+  const maj = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function htmlPv(k) {                                // le bouton du PDF d'un événement, ou « en préparation »
+    const [g, id] = k.split(":"), r = projet.reception;
+    const x = g === "pv" ? r && { pv: r.pv, url: projet.pvUrl } : (g === "pvl" ? projet.levees || [] : projet.reunions || []).find(v => v.id === id);
+    if (!x) return "";
+    const url = g === "pv" ? x.url : x.pvUrl, n = x.n;
+    const nom = { pv: "Procès-verbal de réception", pvl: "Procès-verbal de levée n° " + n, cr: "Compte rendu n° " + n }[g];
+    return url && !pvAttente(x.pv) ? `<a class="btn btn-o petit" href="${echapper(url)}" target="_blank" rel="noopener">${ICONE_DOC}${nom}</a>`
+      : x.pv === "echec" ? `<p class="msg">${g === "cr" ? "Le compte rendu" : "Le procès-verbal"} n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
+      : `<p class="att"><span class="spin" aria-hidden="true"></span>${{ pv: "Procès-verbal", pvl: "Procès-verbal de levée", cr: "Compte rendu" }[g]} en préparation : il arrive par e-mail dans quelques minutes.</p>`;
+  }
+  const majPv = () => document.querySelectorAll("#journal [data-pv]").forEach(z => { z.innerHTML = htmlPv(z.dataset.pv); });
+  const photosFixes = (ids, alt) => ids.length ? `<div class="photos">${ids.map(id => tuileFixe(id, alt)).join("")}</div>` : "";
+  function etatPoint(p) {
+    if (p.fait) return `<span class="etat sig">Fait · réunion n° ${p.fait.n} du ${jourCourt(p.fait.date)}</span>`;
+    if (!p.qui) return "";
+    return `<span class="etat lev">À faire${p.pour ? (p.pour < jourIso() ? " · en retard, prévu le " : " pour le ") + jourCourt(p.pour) : ""}</span>`;
+  }
+  function evenementReunion(x) {
+    const aFaire = x.points.filter(p => p.qui && !p.fait).length;
+    return { k: "cr:" + x.id, cls: "cr", date: x.date, t: x.envoyee.date, ids: x.points.flatMap(p => p.fichiers),
+      titre: "Réunion de chantier n° " + x.n, etat: `<span class="etat">${pluriel(x.points.length, "point")}${aFaire ? " · " + aFaire + " à faire" : ""}</span>`,
+      corps: () => `<p class="note">${x.participants ? "Présents : " + echapper(x.participants) + ". " : ""}Compte rendu établi par ${echapper(x.representant)}, envoyé le ${dateHeure(x.envoyee.date)}${x.envoyee.email ? " à " + echapper(x.envoyee.email) : ""}.</p>` +
+        (x.avancement ? `<div><p class="mini">Avancement des travaux</p><p class="pre">${echapper(x.avancement)}</p></div>` : "") +
+        (x.suivi.length ? `<div class="a-faire"><p class="mini">Suivi des points précédents</p><ul class="j-liste">${x.suivi.map(s =>
+          `<li><b>Réunion n° ${s.reunion}, point n° ${s.point}${s.piece ? " · " + echapper(s.piece) : ""}</b>${s.fait ? '<span class="etat sig">Fait</span>' : '<span class="etat lev">En cours</span>'}` +
+          `<p class="pre">${echapper(s.texte)}</p>${s.commentaire ? `<p class="pre"><b>Commentaire :</b> ${echapper(s.commentaire)}</p>` : ""}</li>`).join("")}</ul></div>` : "") +
+        (x.points.length ? `<div class="a-faire"><p class="mini">Points de la réunion</p><ol class="j-liste">${x.points.map(p =>
+          `<li><b>Point n° ${p.n}${p.piece ? " · " + echapper(p.piece) : ""}</b>${etatPoint(p)}<p class="pre">${echapper(p.texte)}</p>` +
+          photosFixes(p.fichiers, "Photo du point " + p.n + " de la réunion " + x.n) + (p.qui ? `<p class="note">À faire par ${quiPour(p)}</p>` : "") +
+          (p.fait && p.fait.commentaire ? `<p class="pre note">${echapper(p.fait.commentaire)}</p>` : "") + "</li>").join("")}</ol></div>` : "") +
+        (x.prochaine ? `<p>Prochaine réunion : <b>${jourLong(x.prochaine)}</b></p>` : "") };
+  }
+  function evenementReception(r) {
+    const n = r.reserves.length;
+    return { k: "pv", cls: "rec", date: r.date, t: r.signee.date, ids: [], titre: "Réception des travaux",
+      etat: `<span class="etat ${n ? "lev" : "sig"}">${n ? "Avec " + pluriel(n, "réserve") : "Sans réserves"}</span>`,
+      corps: () => `<p>Signée par ${echapper(r.signee.nom)} le ${dateHeure(r.signee.date)} ; représentant de l’entreprise : ${echapper(r.representant)}.</p>` +
+        (n ? `<p>${n > 1 ? "Réserves" : "Réserve"} à lever au plus tard le ${jourLong(r.delai)} (leur état et leurs photos : carte « Réception » plus haut) :</p>` +
+             `<ol class="j-liste">${r.reserves.map(x => `<li><b>${titreReserve(x)}</b><p class="pre">${echapper(x.texte)}</p></li>`).join("")}</ol>` : "") };
+  }
+  function evenementLevee(v) {
+    const oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
+    return { k: "pvl:" + v.id, cls: "lev", date: v.date, t: v.signee.date, ids: v.reserves.flatMap(x => x.fichiers || []), titre: "Visite de levée des réserves n° " + v.n,
+      etat: `<span class="etat ${non ? "lev" : "sig"}">${[oui ? accorde(oui, "levée", "validée") : "", non ? accorde(non, "levée", "non validée") : ""].filter(Boolean).join(", ")}</span>`,
+      corps: () => `<p class="note">Représentant de l’entreprise : ${echapper(v.representant)}. Validée par ${echapper(v.signee.nom)} le ${dateHeure(v.signee.date)}.</p>` +
+        `<ol class="j-liste">${v.reserves.map(x => `<li><b>${titreReserve(x)}</b>${x.accord ? '<span class="etat sig">Levée validée</span>' : '<span class="etat lev">Levée non validée</span>'}` +
+          `<p class="pre">${echapper(x.texte)}</p><p class="pre"><b>Travaux réalisés :</b> ${echapper(x.commentaire)}</p>` +
+          photosFixes(x.fichiers || [], "Photo de la réserve " + x.n + " après travaux") +
+          (!x.accord && x.remarque ? `<p class="refus">Remarque du client : « ${echapper(x.remarque)} »</p>` : "") + "</li>").join("")}</ol>` };
+  }
+  function evenements() {
+    const r = projet.reception;
+    return (projet.reunions || []).map(evenementReunion).concat(r && r.signee ? [evenementReception(r)] : [], (projet.levees || []).map(evenementLevee))
+      .sort((a, b) => (b.date + b.t).localeCompare(a.date + a.t));
+  }
+  function afficherJournal() {
+    const ev = evenements();
+    $("journal").innerHTML = ev.length ? `<div class="carte" id="journal-c"><h2>Journal du chantier</h2><div class="journal">${ev.map((e, i) =>
+      `<details class="ev ${e.cls}" data-k="${echapper(e.k)}"${i ? "" : " open"}><summary><span class="ev-t"><b>${e.titre}</b><span>${maj(jourLong(e.date))}</span></span>${e.etat}</summary>` +
+      `<div class="ev-c">${e.corps()}<div class="pv" data-pv="${echapper(e.k)}">${htmlPv(e.k)}</div></div></details>`).join("")}</div></div>` : "";
+    if (ev.length) chargerVignettes(ev[0].ids);           // les photos d'un bloc arrivent quand on l'ouvre
+  }
+  $("journal").addEventListener("toggle", e => {
+    if (!e.target.open || !e.target.dataset.k) return;
+    const ev = evenements().find(x => x.k === e.target.dataset.k);
+    if (ev) chargerVignettes(ev.ids);
+  }, true);
+
+  /* ---------- les procès-verbaux et comptes rendus en préparation : on regarde de temps en temps s'ils sont prêts ---------- */
+  const enPreparation = (pv, url) => pv !== "echec" && (pvAttente(pv) || !url);
   function pvEnAttente() {
-    const r = projet && projet.reception;
-    if (!r || !r.signee) return false;
-    return (r.pv !== "echec" && (pvAttente(r.pv) || !projet.pvUrl)) || (projet.levees || []).some(v => v.pv !== "echec" && (pvAttente(v.pv) || !v.pvUrl));
+    if (!projet || vue !== "projet") return false;
+    const r = projet.reception;
+    return !!(r && r.signee && enPreparation(r.pv, projet.pvUrl)) || (projet.levees || []).some(v => enPreparation(v.pv, v.pvUrl)) ||
+           (projet.reunions || []).some(x => enPreparation(x.pv, x.pvUrl));
   }
   function suivrePv(k = 0) {
     clearTimeout(suiviPv);
@@ -1030,16 +1340,19 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     suiviPv = setTimeout(async () => {
       try {
         const r = await appeler({ action: "chantier-projet", reference: ref });
-        if (!r.ok || !projet || projet.reference !== ref || $("v-projet").hidden || !enLevee()) return;
-        const p = r.projet;
-        if ((p.levees || []).length !== (projet.levees || []).length) { afficherProjet(p); return; }   // validée depuis un autre téléphone
+        if (!r.ok || !projet || projet.reference !== ref || $("v-projet").hidden || vue !== "projet") return;
+        const p = r.projet, signee = x => !!(x.reception && x.reception.signee);
+        // signée ou validée depuis un autre téléphone : la page est refaite
+        if (signee(p) !== signee(projet) || (p.levees || []).length !== (projet.levees || []).length) { afficherProjet(p); return; }
+        const nouvelles = (p.reunions || []).length !== (projet.reunions || []).length;
         projet.pvUrl = p.pvUrl;
-        projet.reception.pv = p.reception.pv;
-        projet.reception.pvId = p.reception.pvId;
+        if (signee(p)) { projet.reception.pv = p.reception.pv; projet.reception.pvId = p.reception.pvId; }
         projet.levees = p.levees;
+        projet.reunions = p.reunions;
+        projet.reunion = p.reunion;
         fichiers = Object.assign(p.fichiers, fichiers);
-        $("pv-rec").innerHTML = htmlPvReception();
-        if ($("lv-visites")) $("lv-visites").innerHTML = htmlVisites();
+        if ($("pv-rec")) $("pv-rec").innerHTML = htmlPvReception();
+        if (nouvelles) { afficherReunions(); afficherJournal(); } else majPv();
         suivrePv(k + 1);
       } catch (e) { suivrePv(k + 1); }
     }, k ? 60000 : 45000);

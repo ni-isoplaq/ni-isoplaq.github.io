@@ -22,7 +22,7 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   documents, et donne au robot les photos du dossier « Photos de référence ».
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
-- `source/chantier.html` : la page de l’espace chantier (réception des travaux, levée des réserves), réservée à
+- `source/chantier.html` : la page de l’espace chantier (réunions de chantier, réception des travaux, levée des réserves), réservée à
   l’entreprise.
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
 - `source/reglages.json` : les liens des documents Google, l’adresse du site, l’adresse du programme Google
@@ -267,7 +267,7 @@ réception prévient le client tout de suite.
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
 
-## Espace chantier : réception des travaux, levée des réserves, procès-verbaux
+## Espace chantier : réunions de chantier, réception des travaux, levée des réserves, procès-verbaux
 
 Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://ni-isoplaq.github.io/chantier.html**
 (elle n’est pas dans le menu du site pour les visiteurs, et les moteurs de recherche ne la lisent pas). Sur un
@@ -283,8 +283,8 @@ l’espace est fermé une heure.
 
 Sur le chantier, avec le client :
 
-1. choisir le projet (liste « En cours » : devis accepté, réception à faire ou réserves à lever ; « Tous » pour les
-   autres, un devis signé sur papier ou un chantier terminé par exemple) ;
+1. choisir le projet (liste « En cours » : devis accepté, réunions de chantier, réception à faire ou réserves à lever ;
+   « Tous » pour les autres, un devis signé sur papier ou un chantier terminé par exemple) ;
 2. **Réception des travaux** : date, représentant de l’entreprise (gardé pour la fois suivante), adresse du chantier
    (celle de l’acceptation du devis) ;
 3. **Ajouter une réserve** pour chaque défaut : la pièce, ce qui doit être repris, des **photos** (« Prendre une
@@ -333,8 +333,43 @@ lien vers le chantier.
 À vérifier : l’assurance décennale imprimée sur les procès-verbaux est celle de `ASSURANCE_DECENNALE`, en haut de
 `Code.gs` (QBE, contrat CUBE n° 0085269/19297, attestation valable jusqu’au 31/12/2026) : la mettre à jour à chaque
 nouvelle attestation, ainsi que la ligne « Assurance décennale » des mentions légales (`data/infos.json`, ou l’onglet
-« Infos » du Sheet une fois relié). Faire relire les procès-verbaux par un professionnel (CAPEB, FFB, avocat). À venir
-dans l’espace chantier : les réunions de chantier.
+« Infos » du Sheet une fois relié). Faire relire les procès-verbaux par un professionnel (CAPEB, FFB, avocat).
+
+### Les réunions de chantier et leurs comptes rendus
+
+Pendant les travaux, sur la page du projet, la carte **« Réunions de chantier »** : le nombre de réunions, la
+prochaine, les **points encore à faire** (avec qui doit les faire et pour quand), et le bouton **« Nouvelle réunion de
+chantier »** (« Reprendre la réunion en cours » si une saisie n’est pas finie). La réunion a sa propre page
+(adresse `chantier.html#référence/reunion`) :
+
+1. date, représentant de l’entreprise, présents (repris de la réunion précédente), adresse du chantier, **avancement
+   des travaux** ;
+2. **points à faire des réunions précédentes** : cocher « Fait » ceux qui sont faits, avec un commentaire si besoin
+   (« Plan reçu, il manque la hauteur des suspensions ») ; un point non coché reste à faire ;
+3. **Ajouter un point** pour chaque sujet vu : la pièce ou le sujet, ce qui a été vu ou décidé, des **photos** et des
+   **PDF** (plans, fiches techniques), et, s’il y a quelque chose à faire, **« À faire par »** (l’entreprise, le
+   client, un autre artisan) et **« Pour le »** ;
+4. la date de la **prochaine réunion** (facultatif) ;
+5. **Envoyer le compte rendu** (le téléphone demande confirmation : une fois envoyé, il ne se modifie plus).
+   « Supprimer cette réunion » efface une saisie commencée (les photos restent dans le dossier Drive).
+
+Tout s’enregistre seul, même sans réseau, comme pour la réception. Le programme Google, alors : statut « Travaux en
+cours » (s’il en était encore au devis), colonne **« Chantier »** du tableau (nombre de réunions, dernière, prochaine,
+lien vers le dernier compte rendu), et une minute après, le **« Compte rendu de chantier - référence - réunion n.pdf »** :
+les parties, l’avancement, le suivi des points précédents (FAIT / EN COURS, avec le commentaire), les points de la
+réunion avec leurs photos et « À faire par … pour le … », la prochaine réunion. Il est rangé dans le dossier de la
+demande et envoyé **par e-mail au client et à Ni Isoplaq** (l’e-mail au client liste ce qui est à faire) ; une demande
+sans adresse e-mail : il n’est envoyé qu’à Ni Isoplaq, qui le transmet. Pas de signature : le client répond à
+l’e-mail s’il a une remarque. Il retrouve les comptes rendus dans « Mon projet » (« Travaux en cours : 2 réunions de
+chantier… », « Comptes rendus de chantier : Réunion n° 2 du … »).
+
+### Le journal du chantier
+
+En bas de la page du projet, **un bloc par événement**, le plus récent en haut (et ouvert) : chaque réunion de chantier
+(présents, avancement, suivi des points, points avec photos et état « À faire », « En retard » ou « Fait · réunion n° … »,
+prochaine réunion, compte rendu en PDF), la réception (signature, réserves, procès-verbal), chaque visite de levée des
+réserves (pour chaque réserve : travaux réalisés, photos après travaux, levée validée ou non et la remarque du client,
+procès-verbal de levée). Toucher un bloc le déplie ou le replie ; ses photos arrivent quand on l’ouvre.
 
 ## Nos réalisations : le dossier « Photos de référence »
 
