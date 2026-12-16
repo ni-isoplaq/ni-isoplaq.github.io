@@ -88,6 +88,8 @@ p{margin:0}
 .nav{display:flex;gap:.25rem;margin-left:auto;overflow-x:auto;scrollbar-width:none}
 .nav a{flex:none;padding:.55rem .7rem;border-radius:8px;text-decoration:none;font-weight:500;font-size:.95rem;color:var(--on-band-muted)}
 .nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+.nav a.nav-chantier{color:var(--yellow);font-weight:700}
+@media(min-width:1081px) and (max-width:1365px){.nav.avec-chantier{gap:0}.nav.avec-chantier a{padding:.5rem .32rem;font-size:.86rem}}
 .menu-btn{display:none}
 @media(min-width:1081px) and (max-width:1200px){.top .wrap{gap:1rem}.nav{gap:0}.nav a{padding:.5rem .5rem;font-size:.92rem}}
 @media(max-width:1080px){
@@ -884,6 +886,27 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.5rem}
   document.addEventListener("click", e => { if (entete.classList.contains("open") && !e.target.closest(".top")) menu(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && entete.classList.contains("open")) { menu(false); menuBtn.focus(); } });
   matchMedia("(min-width: 1081px)").addEventListener("change", () => menu(false));
+
+  /* « Chantier » dans le menu : seulement sur un appareil où l'entreprise a saisi son code d'accès dans l'espace
+     chantier (il le garde sur l'appareil) ; « Se déconnecter », ou un code changé, retirent le lien. */
+  const rubriques = document.getElementById("nav");
+  function lienChantier() {
+    let connecte = false;
+    try { connecte = !!(localStorage.getItem("ni-chantier-cle") || sessionStorage.getItem("ni-chantier-cle")); } catch (e) {}
+    let a = rubriques.querySelector(".nav-chantier");
+    if (connecte && !a) {
+      a = document.createElement("a");
+      a.className = "nav-chantier";
+      a.href = "chantier.html";
+      a.textContent = "Chantier";
+      rubriques.append(a);
+    }
+    if (!connecte && a) a.remove();
+    rubriques.classList.toggle("avec-chantier", connecte);
+  }
+  lienChantier();
+  addEventListener("storage", e => { if (!e.key || e.key === "ni-chantier-cle") lienChantier(); });   // connexion dans un autre onglet
+  addEventListener("pageshow", lienChantier);                                                         // retour depuis l'espace chantier
 
   /* Application installable : service worker (copie hors ligne et mises à jour) */
   if ("serviceWorker" in navigator && location.protocol === "https:") {

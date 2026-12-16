@@ -270,7 +270,10 @@ manqués sur une référence, elle est bloquée une heure.
 ## Espace chantier : réception des travaux, levée des réserves, procès-verbaux
 
 Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://ni-isoplaq.github.io/chantier.html**
-(elle n’est pas dans le menu du site, et les moteurs de recherche ne la lisent pas). Elle demande le **code d’accès**
+(elle n’est pas dans le menu du site pour les visiteurs, et les moteurs de recherche ne la lisent pas). Sur un
+appareil où le code d’accès a été saisi, avec « Rester connecté », le menu du site affiche « Chantier » (en jaune),
+qui y mène ; « Se déconnecter » le retire. Sur iPhone, l’application installée garde sa propre mémoire, séparée de
+Safari : « Chantier » apparaît là où le code a été saisi. Elle demande le **code d’accès**
 envoyé par e-mail à l’entreprise quand on lance `installer` (« Espace chantier »). « Rester connecté » le garde sur
 le téléphone. Pour changer de code (téléphone perdu, code transmis par erreur) : dans l’éditeur Apps Script, lancer
 `nouvelleCleChantier` : le nouveau code arrive par e-mail, l’ancien ne marche plus. Le code n’est écrit nulle part
