@@ -201,15 +201,14 @@ renommer à la main dans Gmail, au besoin). Une demande d’essai faite avec l�
 par sa référence. Pour arrêter le classement : `CLASSER_GMAIL = false` en haut de la partie Gmail du programme (la
 tâche de chaque minute s’enlève alors d’elle-même).
 
-**Les nouveautés en rouge.** Un libellé qui reçoit un nouvel e-mail (ou qui vient d’être créé avec son premier
-e-mail) passe en **rouge**, et le libellé « Demandes du site » aussi, pour le voir même quand il est replié. Dès que
-ses nouveaux e-mails sont ouverts, il reprend sa couleur normale (dans les 2 minutes). Un nouvel e-mail, c’est un
-e-mail arrivé dans la boîte de réception et pas encore ouvert : les e-mails envoyés au client ne colorent rien, ni un
-e-mail déjà lu sur le téléphone. Les e-mails que le site envoie à l’entreprise (nouvelle demande, devis accepté,
-rétractation…) partent de la boîte elle-même et Gmail les marque comme lus : ils sont remis en « non lu ». Les
-couleurs passent par le **service avancé Gmail** : dans l’éditeur du programme, à gauche, **Services** › **+** ›
-**Gmail API** › **Ajouter** (sans lui, le classement marche, sans couleurs). Pour ne plus colorer :
-`COLORER_LIBELLES = false`.
+**Les nouveautés en rouge.** Un libellé est **rouge** tant qu’il contient au moins un e-mail **non lu**, et le libellé
+« Demandes du site » aussi, pour le voir même quand il est replié. C’est vérifié chaque minute : un nouvel e-mail le
+fait passer en rouge ; une fois tout ouvert, il reprend sa couleur normale. Un e-mail remis à la main en « Non lu »
+(comme pense-bête) le fait repasser en rouge. Un e-mail déjà lu sur le téléphone avant d’être rangé ne colore rien.
+Les e-mails que le site envoie à l’entreprise (nouvelle demande, devis accepté, rétractation…) partent de la boîte
+elle-même et Gmail les marque comme lus : à leur arrivée, ils sont remis en « non lu ». Les couleurs passent par le
+**service avancé Gmail** : dans l’éditeur du programme, à gauche, **Services** › **+** › **Gmail API** › **Ajouter**
+(sans lui, le classement marche, sans couleurs). Pour ne plus colorer : `COLORER_LIBELLES = false`.
 
 À la mise à jour qui l’ajoute, Google doit autoriser l’accès à Gmail **avant** le prochain passage de la tâche : juste
 après avoir enregistré le programme, choisir la fonction **`classerEmails`** dans la liste, **Exécuter**, puis

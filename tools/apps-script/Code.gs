@@ -65,8 +65,8 @@
  * Gmail : chaque demande a son libellé, au nom de son dossier Drive, sous « Demandes du site » ; les e-mails qui citent sa
  * référence ou sont échangés avec le client y sont classés chaque minute (tâche nouveauxEmails), avec un passage complet
  * toutes les 10 minutes (classerEmails_, avec prevenirDevis) ; rangé, un e-mail quitte la boîte de réception, comme
- * dans un dossier (ARCHIVER_RANGES). Un libellé qui reçoit un nouvel e-mail passe en rouge
- * jusqu'à ce que ses nouveaux e-mails soient ouverts (service avancé « Gmail » à ajouter dans l'éditeur).
+ * dans un dossier (ARCHIVER_RANGES). Un libellé est rouge tant qu'il contient un e-mail non lu (service avancé
+ * « Gmail » à ajouter dans l'éditeur).
  * Photos et documents des réserves : dossier « Chantier » de la demande ; données : NOM_DONNEES_CHANTIER.
  */
 
@@ -2264,7 +2264,6 @@ function nouveauxEmails() {
   if (cache.get("gmail:encours")) return;             // le passage d'avant n'a pas fini
   cache.put("gmail:encours", "1", 300);
   try {
-    let nouveaux = {};
     try {
       const depuis = Math.max(Number(cache.get("gmail:vite") || 0) || debut - 15 * 60000, debut - 3600000) - 5 * 60000;   // 5 minutes de marge
       const fils = GmailApp.search("after:" + Math.floor(depuis / 1000), 0, 100);
@@ -2274,112 +2273,123 @@ function nouveauxEmails() {
       if (neufs.length) {
         const c = classeurGmail_(demandesGmail_(), PropertiesService.getScriptProperties());
         c.classer(neufs, true);
-        if (couleurs) nouveaux = nouveautes_(c.classes, depuis, cache);   // avant de les sortir de la boîte de réception
+        if (couleurs) marquerNouveaux_(c.classes, depuis, cache);   // avant de les sortir de la boîte de réception
         c.poser();
+        if (couleurs) {                               // leurs libellés ont changé : relus pour les couleurs
+          const l = [];
+          c.classes.forEach(x => x.messages.forEach(m => l.push("gl:" + m.getId())));
+          if (l.length) cache.removeAll(l);
+        }
         const marques = {};
         cles.forEach(k => { marques[k] = "1"; });
         cache.putAll(marques, 21600);
       }
       cache.put("gmail:vite", String(debut), 21600);
     } catch (err) { console.error("Libellés Gmail (chaque minute) : " + err); }   // repris à la minute suivante
-    if (couleurs) try { couleursLibelles_(nouveaux); } catch (err) { console.error("Couleurs des libellés Gmail : " + err); }
+    if (couleurs) try { couleursLibelles_(cache); } catch (err) { console.error("Couleurs des libellés Gmail : " + err); }
   } finally { cache.remove("gmail:encours"); }
 }
 
-/* Les libellés en rouge : un libellé qui reçoit un nouvel e-mail (ou qui vient d'être créé avec son premier e-mail)
-   passe en rouge, comme le libellé « Demandes du site » ; dès que ses nouveaux e-mails sont ouverts, il reprend sa
-   couleur normale. Un nouvel e-mail, c'est un e-mail arrivé dans la boîte de réception et pas encore ouvert. Les e-mails
-   que le site envoie à l'entreprise (nouvelle demande, devis accepté, rétractation…) partent de la boîte elle-même :
-   Gmail les marque comme lus ; ils sont remis en « non lu ». Les couleurs passent par le service avancé « Gmail »
-   (Services › Gmail API, à ajouter dans l'éditeur) ; sans lui, pas de couleurs. Pour ne plus colorer :
-   COLORER_LIBELLES = false. */
+/* Les libellés en rouge : un libellé est rouge tant qu'il contient au moins un e-mail non lu (un nouvel e-mail, ou un
+   e-mail remis en « non lu » à la main, comme pense-bête), et le libellé « Demandes du site » aussi tant qu'un de ses
+   libellés l'est ; tout ouvert, il reprend sa couleur normale. Vérifié chaque minute. Les e-mails que le site envoie à
+   l'entreprise (nouvelle demande, devis accepté, rétractation…) partent de la boîte elle-même et Gmail les marque comme
+   lus : à leur arrivée, ils sont remis en « non lu ». Les couleurs passent par le service avancé « Gmail » (Services ›
+   Gmail API, à ajouter dans l'éditeur) ; sans lui, pas de couleurs. Pour ne plus colorer : COLORER_LIBELLES = false. */
 const COLORER_LIBELLES = true;
 const COULEUR_NOUVEAU = { backgroundColor: "#fb4c2f", textColor: "#ffffff" };         // rouge
 const COULEUR_SOBRE = { backgroundColor: "#cccccc", textColor: "#000000" };           // si Gmail refusait d'enlever la couleur
-function nouveautes_(classes, depuis, cache) {        // les nouveaux e-mails des fils classés : libellé → identifiants des e-mails
+function marquerNouveaux_(classes, depuis, cache) {   // les e-mails du site à l'entreprise qui viennent d'arriver : remis en « non lu »
   const entreprise = DESTINATAIRE.toLowerCase(), l = [];
-  classes.forEach(x => x.messages.forEach(m => { if (m.getDate().getTime() >= depuis && m.isInInbox()) l.push({ m: m, noms: x.noms, id: m.getId() }); }));
-  if (!l.length) return {};
-  const vus = cache.getAll(l.map(x => "gs:" + x.id)), r = {}, marques = {};
-  l.forEach(x => {
-    if (vus["gs:" + x.id] || marques["gs:" + x.id]) return;          // déjà signalé : même ouvert depuis, on n'y touche plus
-    const de = (/([^\s<>"]+@[^\s<>"]+)>?\s*$/.exec(x.m.getFrom() || "") || [])[1] || "";
-    if (!x.m.isUnread()) {
-      if (de.toLowerCase() !== entreprise) return;     // déjà ouvert
-      x.m.markUnread();                               // envoyé par le site à l'entreprise : remis en « non lu »
-    }
-    marques["gs:" + x.id] = "1";
-    x.noms.forEach(nom => { if ((r[nom] = r[nom] || []).indexOf(x.id) < 0) r[nom].push(x.id); });
+  classes.forEach(x => x.messages.forEach(m => {
+    if (m.getDate().getTime() < depuis || !m.isInInbox() || m.isUnread()) return;
+    const de = (/([^\s<>"]+@[^\s<>"]+)>?\s*$/.exec(m.getFrom() || "") || [])[1] || "";
+    if (de.toLowerCase() === entreprise) l.push(m);
+  }));
+  if (!l.length) return;
+  const cles = l.map(m => "gs:" + m.getId()), vus = cache.getAll(cles), marques = {};
+  l.forEach((m, k) => {
+    if (vus[cles[k]] || marques[cles[k]]) return;     // déjà fait une fois : ouvert depuis, on n'y touche plus
+    m.markUnread();
+    marques[cles[k]] = "1";
   });
   if (Object.keys(marques).length) cache.putAll(marques, 21600);
-  return r;
 }
-function couleursLibelles_(nouveaux) {
-  const props = PropertiesService.getScriptProperties(), maintenant = Date.now();
-  const etat = lireJson_(props.getProperty("gmail:rouges")) || { libelles: {}, parent: false };
-  const noms = Object.keys(nouveaux || {});
-  if (!noms.length && !Object.keys(etat.libelles).length && !etat.parent) return;   // rien en rouge, rien de nouveau
-  let ids = null, change = false;
-  const idDe = nom => {
-    if (!ids) { ids = {}; (Gmail.Users.Labels.list("me").labels || []).forEach(x => { ids[x.name] = x.id; }); }
-    return ids[nom];
-  };
+function couleursLibelles_(cache) {
+  const props = PropertiesService.getScriptProperties(), prefixe = LIBELLE_PARENT + "/";
+  let etat = lireJson_(props.getProperty("gmail:couleurs")), reprise = false;
+  if (!etat) {                                        // (version d'avant : ses libellés en rouge sont repris)
+    const ancien = lireJson_(props.getProperty("gmail:rouges")) || { libelles: {}, parent: false };
+    etat = { rouges: {}, parent: !!ancien.parent };
+    Object.keys(ancien.libelles || {}).forEach(nom => { if (ancien.libelles[nom].id) etat.rouges[nom] = ancien.libelles[nom].id; });
+    reprise = true;
+  }
+  // 1. les e-mails non lus qui ont un libellé ; leurs libellés, gardés 20 minutes (100 lus au plus à chaque minute)
+  const nonLus = [];
+  let page = null, pages = 0;
+  do {
+    const o = { q: "is:unread has:userlabels", maxResults: 500 };
+    if (page) o.pageToken = page;
+    const r = Gmail.Users.Messages.list("me", o);
+    (r.messages || []).forEach(x => nonLus.push(x.id));
+    page = r.nextPageToken;
+  } while (page && ++pages < 4);
+  let complet = !page;                                // incomplet : rien n'est remis en couleur normale à tort
+  const cles = nonLus.map(id => "gl:" + id), connus = cles.length ? cache.getAll(cles) : {}, lus = {}, ids = {};
+  let demandes = 0;
+  nonLus.forEach((id, k) => {
+    let l = connus[cles[k]];
+    if (l === undefined || l === null) {
+      if (demandes >= 100) { complet = false; return; }
+      demandes++;
+      try { l = (Gmail.Users.Messages.get("me", id, { format: "minimal" }).labelIds || []).join(","); }
+      catch (err) { if (/not ?found|404/i.test(String(err))) return; throw err; }   // supprimé entre-temps
+      lus[cles[k]] = l;
+    }
+    String(l).split(",").forEach(i => { if (i) ids[i] = true; });
+  });
+  if (Object.keys(lus).length) cache.putAll(lus, 1200);
+  if (!Object.keys(ids).length && !Object.keys(etat.rouges).length && !etat.parent && !reprise) return;   // rien de non lu, rien en rouge
+  // 2. les noms des libellés (gardés 10 minutes ; relus quand un libellé inconnu apparaît)
+  let noms = lireJson_(cache.get("gmail:noms"));
+  if (!noms || Object.keys(ids).some(i => !noms[i])) {
+    noms = {};
+    (Gmail.Users.Labels.list("me").labels || []).forEach(x => { noms[x.id] = x.name; });
+    cache.put("gmail:noms", JSON.stringify(noms), 600);
+  }
+  const voulus = {};
+  Object.keys(ids).forEach(i => { if (noms[i] && noms[i].indexOf(prefixe) === 0) voulus[noms[i]] = i; });
+  // 3. en rouge, les libellés qui ont un e-mail non lu ; les autres reprennent leur couleur normale
   const rouge = id => Gmail.Users.Labels.patch({ color: COULEUR_NOUVEAU }, "me", id);
   const normal = id => {                              // la couleur enlevée ; si Gmail la garde, une couleur sobre
     const x = Gmail.Users.Labels.get("me", id);
     const r = Gmail.Users.Labels.update({ id: id, name: x.name, labelListVisibility: x.labelListVisibility, messageListVisibility: x.messageListVisibility }, "me", id);
     if (r && r.color && r.color.backgroundColor === COULEUR_NOUVEAU.backgroundColor) Gmail.Users.Labels.patch({ color: COULEUR_SOBRE }, "me", id);
   };
+  let change = reprise;
   try {
-    // 1. de nouveaux e-mails : notés, puis le libellé passe en rouge (réessayé à la minute suivante si Gmail refuse)
-    noms.forEach(nom => {
-      const e = etat.libelles[nom] || (etat.libelles[nom] = { messages: [], depuis: maintenant });
-      nouveaux[nom].forEach(id => { if (e.messages.indexOf(id) < 0) e.messages.push(id); });
-      e.maj = maintenant;
+    Object.keys(voulus).forEach(nom => {
+      if (etat.rouges[nom]) return;
+      rouge(voulus[nom]);
+      etat.rouges[nom] = voulus[nom];
       change = true;
     });
-    Object.keys(etat.libelles).forEach(nom => {
-      const e = etat.libelles[nom];
-      if (e.rouge) return;
-      e.id = e.id || idDe(nom);
-      if (!e.id) { delete etat.libelles[nom]; change = true; return; }   // libellé disparu
-      rouge(e.id);
-      e.rouge = true;
+    if (complet) Object.keys(etat.rouges).forEach(nom => {
+      if (voulus[nom]) return;
+      try { normal(etat.rouges[nom]); } catch (err) { if (!/not ?found|404/i.test(String(err))) throw err; }   // libellé supprimé à la main
+      delete etat.rouges[nom];
       change = true;
     });
-    // 2. les nouveaux e-mails ouverts (ou supprimés) : le libellé reprend sa couleur normale (2 minutes laissées à Gmail
-    //    pour tenir compte d'un e-mail qui vient d'arriver)
-    const suivis = Object.keys(etat.libelles).filter(nom => maintenant - (etat.libelles[nom].maj || 0) >= 120000);
-    if (suivis.length) {
-      const plusAncien = Math.min.apply(null, suivis.map(nom => etat.libelles[nom].depuis || maintenant));
-      const nonLus = {};
-      let page = null, pages = 0;
-      do {
-        const o = { q: "is:unread after:" + Math.floor((plusAncien - 2 * 3600000) / 1000), maxResults: 500 };
-        if (page) o.pageToken = page;
-        const r = Gmail.Users.Messages.list("me", o);
-        (r.messages || []).forEach(x => { nonLus[x.id] = true; });
-        page = r.nextPageToken;
-      } while (page && ++pages < 4);
-      if (!page) suivis.forEach(nom => {              // (plus de 2 000 e-mails non lus : on attend, rien n'est enlevé à tort)
-        const e = etat.libelles[nom], restent = e.messages.filter(id => nonLus[id]);
-        if (restent.length === e.messages.length) return;
-        change = true;
-        if (restent.length) { e.messages = restent; return; }
-        if (e.rouge) try { normal(e.id); } catch (err) { if (!/not ?found|404/i.test(String(err))) throw err; }   // libellé supprimé à la main
-        delete etat.libelles[nom];
-      });
-    }
-    // 3. le libellé « Demandes du site » : rouge tant qu'un de ses libellés l'est
-    const voulu = Object.keys(etat.libelles).length > 0;
-    if (voulu !== !!etat.parent) {
-      const id = idDe(LIBELLE_PARENT);
-      if (id) { if (voulu) rouge(id); else normal(id); }
-      etat.parent = voulu;
+    const parent = Object.keys(etat.rouges).length > 0;
+    if (parent !== !!etat.parent) {
+      const id = Object.keys(noms).filter(i => noms[i] === LIBELLE_PARENT)[0];
+      if (id) { if (parent) rouge(id); else normal(id); }
+      etat.parent = parent;
       change = true;
     }
   } finally {
-    if (change) props.setProperty("gmail:rouges", JSON.stringify(etat));
+    if (change) props.setProperty("gmail:couleurs", JSON.stringify(etat));
+    if (reprise) props.deleteProperty("gmail:rouges");
   }
 }
 
