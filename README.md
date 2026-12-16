@@ -157,7 +157,8 @@ Une demande renvoyée deux fois, après une coupure de réseau, n’est enregist
    **Examiner les autorisations** › choisir le compte › **Paramètres avancés** › **Accéder à Demandes du site
    (non sécurisé)** › **Autoriser**. (« Non sécurisé » veut seulement dire que Google n’a pas relu ce petit
    programme personnel.) Le programme demande à lire et ranger les fichiers Drive, remplir le tableau, envoyer des
-   e-mails, lire les Google Docs (les textes des réalisations), lancer des tâches automatiques et se connecter à un
+   e-mails, lire les Google Docs (les textes des réalisations), lire et classer les e-mails de Gmail (les libellés
+   par demande), lancer des tâches automatiques et se connecter à un
    service externe (le téléchargement de pdf-lib, pour le tampon des devis signés). Il crée le dossier « Photos de référence » s’il
    n’existe pas encore. Un e-mail « la réception des demandes est prête » arrive dans la boîte.
 4. **Déployer** › **Nouveau déploiement** › roue dentée › **Application Web** :
@@ -170,6 +171,26 @@ Pour mettre à jour le programme : recopier `tools/apps-script/Code.gs` dans le 
 `installer` (il retrouve le dossier et le tableau existants, et met en place les tâches automatiques), puis
 **Déployer** › **Gérer les déploiements** › crayon › *Version* **Nouvelle version** › **Déployer** ; l’adresse `/exec`
 ne change pas.
+
+### Gmail : un libellé par demande
+
+Dans la boîte ni.isoplaq@gmail.com, chaque demande a son **libellé**, au même nom que son dossier Drive, rangé sous un
+libellé **« Demandes du site »** : « Demandes du site › NI-261210-K7QM - Jean Dupont - Balma ». Toutes les 10 minutes
+(avec la tâche « prevenirDevis »), le programme crée le libellé des nouvelles demandes et y classe les e-mails :
+
+- ceux qui citent la **référence** de la demande, dans l’objet ou le texte : les e-mails du site (nouvelle demande,
+  accusé de réception, devis, codes, procès-verbaux, comptes rendus, factures), les réponses, un artisan qui la cite ;
+- ceux **échangés avec l’adresse e-mail du client**, même sans référence ; un client qui a fait plusieurs demandes
+  avec la même adresse : la plus récente.
+
+Les e-mails reçus ou envoyés avant la mise en place sont rangés aussi, quelques demandes à chaque passage. Le
+libellé garde le nom du dossier au moment de sa création : un dossier renommé ensuite garde son ancien libellé (le
+renommer à la main dans Gmail, au besoin). Une demande d’essai faite avec l’adresse de l’entreprise n’est classée que
+par sa référence. Pour arrêter le classement : `CLASSER_GMAIL = false` en haut de la partie Gmail du programme.
+
+À la mise à jour qui l’ajoute, Google doit autoriser l’accès à Gmail **avant** le prochain passage de la tâche : juste
+après avoir enregistré le programme, choisir la fonction **`classerEmails`** dans la liste, **Exécuter**, puis
+**Autoriser** (comme à l’installation) ; elle crée tout de suite les libellés et commence le rangement.
 
 ## Devis : le client le retrouve dans « Mon projet »
 

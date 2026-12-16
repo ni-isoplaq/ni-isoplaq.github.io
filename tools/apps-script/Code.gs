@@ -62,6 +62,8 @@
  * demande, peut être envoyé au client depuis l'espace chantier, seul ou joint à un compte rendu ou à un procès-verbal
  * (la plus récente est proposée d'abord). La copie envoyée, en PDF, est rangée dans le sous-dossier « Factures envoyées » ;
  * le client la retrouve dans « Mon projet » ; colonne « Factures ».
+ * Gmail : chaque demande a son libellé, au nom de son dossier Drive, sous « Demandes du site » ; les e-mails qui citent sa
+ * référence ou sont échangés avec le client y sont classés toutes les 10 minutes (classerEmails_, avec prevenirDevis).
  * Photos et documents des réserves : dossier « Chantier » de la demande ; données : NOM_DONNEES_CHANTIER.
  */
 
@@ -2144,6 +2146,98 @@ function facturesJointes_(t) {                        // les factures jointes à
            entreprise: l.length ? "Facture" + (s ? "s" : "") + " jointe" + (s ? "s" : "") + " pour le client : " + noms + "." : null };
 }
 
+/* ---------- Gmail : un libellé par demande, au nom de son dossier Drive, sous le libellé « Demandes du site » ----------
+   Toutes les 10 minutes (avec prevenirDevis) : le libellé des nouvelles demandes est créé, puis les fils de discussion
+   récents sont classés. Un fil va dans le libellé des demandes dont il cite la référence (objet ou texte) ; sinon, dans
+   celui de la demande la plus récente du client avec qui il est échangé (son adresse e-mail). Les e-mails d'avant
+   (demandes déjà là quand le classement commence) sont rangés à leur tour, quelques demandes à chaque passage.
+   Un dossier Drive renommé ensuite garde son ancien libellé. Pour tout arrêter : CLASSER_GMAIL = false. */
+const CLASSER_GMAIL = true;
+const LIBELLE_PARENT = "Demandes du site";
+function classerEmails() { classerEmails_(); }       // à lancer une fois depuis l'éditeur : Google demande l'accès à Gmail, et le classement commence
+function nomLibelle_(dossier) { return LIBELLE_PARENT + "/" + String(dossier.getName()).replace(/\//g, "-").replace(/\s+/g, " ").trim().slice(0, 200); }
+function demandesGmail_() {                           // les demandes du tableau, par référence ; par adresse e-mail, la plus récente
+  const feuille = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("FEUILLE")).getSheets()[0];
+  const n = feuille.getLastRow() - 1;
+  const lignes = n > 0 ? feuille.getRange(2, 1, n, COLONNES.length).getValues() : [];
+  const parRef = {}, parEmail = {}, entreprise = DESTINATAIRE.toLowerCase();
+  lignes.forEach((l, k) => {
+    const d = ligneDemande_(l, k), e = d.email.toLowerCase();
+    if (!FORME_REFERENCE.test(d.reference)) return;
+    parRef[d.reference] = d;
+    if (/^[^\s@"(){}<>,;]+@[^\s@"(){}<>,;]+\.[a-z]{2,}$/.test(e) && e !== entreprise) parEmail[e] = d.reference;   // les lignes vont de la plus ancienne à la plus récente
+  });
+  return { parRef: parRef, parEmail: parEmail };
+}
+function referencesDuFil_(messages, index) {          // les demandes d'un fil : les références citées, sinon l'adresse e-mail du client
+  const motif = new RegExp(FORME_REFERENCE.source.replace(/^\^|\$$/g, ""), "g"), refs = {}, adresses = {};
+  messages.forEach(m => {
+    (((m.getSubject() || "") + "\n" + String(m.getPlainBody() || "").slice(0, 20000)).toUpperCase().match(motif) || [])
+      .forEach(r => { if (index.parRef[r]) refs[r] = true; });
+    ([m.getFrom(), m.getTo(), m.getCc(), m.getReplyTo()].join(",").toLowerCase().match(/[^\s<>,;:"'()]+@[^\s<>,;:"'()]+\.[a-z]{2,}/g) || [])
+      .forEach(a => { if (index.parEmail[a]) adresses[index.parEmail[a]] = true; });
+  });
+  return Object.keys(refs).length ? Object.keys(refs) : Object.keys(adresses);
+}
+function classerEmails_() {
+  if (!CLASSER_GMAIL) return;
+  const debut = Date.now(), props = PropertiesService.getScriptProperties(), tout = props.getProperties();
+  const index = demandesGmail_(), libelles = {}, objets = {}, aClasser = {}, finis = [];
+  const libelle = nom => {                            // le libellé Gmail, créé s'il manque (le libellé parent d'abord)
+    if (objets[nom]) return objets[nom];
+    const k = nom.lastIndexOf("/");
+    if (k > 0) libelle(nom.slice(0, k));
+    return (objets[nom] = GmailApp.getUserLabelByName(nom) || GmailApp.createLabel(nom));
+  };
+  // 1. le libellé des demandes qui n'en ont pas encore (une quarantaine à chaque passage)
+  let crees = 0;
+  Object.keys(index.parRef).forEach(ref => {
+    const g = lireJson_(tout["gmail:" + ref]);
+    if (g) { libelles[ref] = g; return; }
+    if (crees >= 40 || Date.now() - debut > 60000) return;
+    const dossier = dossierDemande_(ref, index.parRef[ref].dossier);
+    if (!dossier) return;                             // dossier introuvable : on réessaiera
+    const x = { nom: nomLibelle_(dossier), rattrape: false };
+    libelle(x.nom);
+    props.setProperty("gmail:" + ref, JSON.stringify(x));
+    libelles[ref] = x;
+    crees++;
+  });
+  const classer = fils => {
+    if (!fils.length) return;
+    const messages = GmailApp.getMessagesForThreads(fils);
+    fils.forEach((t, k) => referencesDuFil_(messages[k], index).forEach(ref => {
+      if (!libelles[ref]) return;
+      (aClasser[libelles[ref].nom] = aClasser[libelles[ref].nom] || {})[t.getId()] = t;
+    }));
+  };
+  const chercher = (q, max) => {
+    let fils = [], page;
+    do { page = GmailApp.search(q, fils.length, 100); fils = fils.concat(page); } while (page.length === 100 && fils.length < max);
+    return fils;
+  };
+  // 2. les fils récents : depuis le dernier passage, avec une demi-heure de marge
+  const depuis = Number(tout["gmail:depuis"] || 0) || debut - 2 * 86400000;
+  classer(chercher("after:" + Math.floor((depuis - 30 * 60000) / 1000), 500));
+  // 3. les e-mails d'avant : quelques demandes à chaque passage
+  Object.keys(libelles).filter(ref => !libelles[ref].rattrape).slice(0, 10).forEach(ref => {
+    if (Date.now() - debut > 150000) return;
+    const e = index.parRef[ref].email.toLowerCase();
+    classer(chercher('"' + ref + '"' + (index.parEmail[e] ? " OR from:" + e + " OR to:" + e : ""), 500));
+    libelles[ref].rattrape = true;
+    finis.push(ref);
+  });
+  // 4. les libellés posés, 100 fils à la fois
+  Object.keys(aClasser).forEach(nom => {
+    const fils = Object.keys(aClasser[nom]).map(id => aClasser[nom][id]);
+    for (let i = 0; i < fils.length; i += 100) libelle(nom).addToThreads(fils.slice(i, i + 100));
+  });
+  finis.forEach(ref => props.setProperty("gmail:" + ref, JSON.stringify(libelles[ref])));
+  props.setProperty("gmail:depuis", String(debut));
+  if (crees || finis.length) console.log("Gmail : " + crees + " libellé(s) créé(s), " + finis.length + " demande(s) rangée(s) depuis le début, " +
+                                          Object.keys(aClasser).length + " libellé(s) posé(s)");
+}
+
 /* --- rappel à l'entreprise : des réserves encore ouvertes à 3 jours de la date limite de levée, puis le lendemain de cette date --- */
 function rappelsLevee_() {
   const props = PropertiesService.getScriptProperties(), tout = props.getProperties();
@@ -2176,6 +2270,7 @@ async function prevenirDevis() {
   try { await tamponnerEnAttente_(); } catch (err) { console.error("Tampons : " + err); }   // un devis accepté dont le tampon n'est pas encore fait
   try { await pvEnAttente_(); } catch (err) { console.error("Procès-verbaux : " + err); }   // un procès-verbal signé pas encore établi
   try { rappelsLevee_(); } catch (err) { console.error("Rappels de levée : " + err); }        // des réserves à lever bientôt
+  try { classerEmails_(); } catch (err) { console.error("Libellés Gmail : " + err); }       // un libellé Gmail par demande
   if (erreur) throw erreur;
 }
 function prevenirClients_() {
