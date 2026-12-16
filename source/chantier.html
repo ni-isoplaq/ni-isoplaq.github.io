@@ -291,9 +291,9 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     return `<span class="etat">${echapper(p.statut || "Demande")}</span>`;
   }
   function afficherListe() {
-    const q = $("cherche").value.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const q = $("cherche").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const vus = projets.filter(p => (filtre === "tous" || enCours(p)) &&
-      (!q || [p.reference, p.nom, p.commune, p.cp].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)));
+      (!q || [p.reference, p.nom, p.commune, p.cp].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q)));
     $("liste").innerHTML = vus.map(p => `<li><button type="button" data-ref="${echapper(p.reference)}"><b>${echapper(p.nom || "Sans nom")}</b>` +
       `<span class="meta">${echapper(p.reference)}${p.commune ? " · " + echapper(p.cp + " " + p.commune) : ""}${p.date ? " · demande du " + jourCourt(p.date) : ""}</span>${etatProjet(p)}</button></li>`).join("");
     const vide = $("liste-vide");

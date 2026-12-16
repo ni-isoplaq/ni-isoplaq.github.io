@@ -75,7 +75,7 @@ const PDFLIB_URLS = ["https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.m
 const PDFLIB_SHA256 = "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f";
 const MAX_REMARQUE = 3000;
 // Assurance décennale, telle qu'elle doit figurer sur le procès-verbal de réception : « Assureur · contrat n° … · zone couverte »
-const ASSURANCE_DECENNALE = "";
+const ASSURANCE_DECENNALE = "QBE Europe SA/NV, Tour CBX, 1 passerelle des Reflets, 92400 Courbevoie (par APRIL Partenaires) · contrat CUBE Entreprises de construction n° 0085269/19297 · travaux réalisés en France métropolitaine et dans les départements d'outre-mer";
 const MAX_RESERVES = 60, MAX_FICHIERS_RESERVE = 12;
 const NOM_DONNEES_CHANTIER = "Chantier - données du site (ne pas modifier).json";                          // caractères, pour les remarques du client sur son devis
 const DOSSIER_PHOTOS = "Photos de référence";      // le dossier Drive des réalisations, trouvé par son nom
