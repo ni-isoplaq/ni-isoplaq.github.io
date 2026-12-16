@@ -64,7 +64,8 @@
  * le client la retrouve dans « Mon projet » ; colonne « Factures ».
  * Gmail : chaque demande a son libellé, au nom de son dossier Drive, sous « Demandes du site » ; les e-mails qui citent sa
  * référence ou sont échangés avec le client y sont classés chaque minute (tâche nouveauxEmails), avec un passage complet
- * toutes les 10 minutes (classerEmails_, avec prevenirDevis). Un libellé qui reçoit un nouvel e-mail passe en rouge
+ * toutes les 10 minutes (classerEmails_, avec prevenirDevis) ; rangé, un e-mail quitte la boîte de réception, comme
+ * dans un dossier (ARCHIVER_RANGES). Un libellé qui reçoit un nouvel e-mail passe en rouge
  * jusqu'à ce que ses nouveaux e-mails soient ouverts (service avancé « Gmail » à ajouter dans l'éditeur).
  * Photos et documents des réserves : dossier « Chantier » de la demande ; données : NOM_DONNEES_CHANTIER.
  */
@@ -2156,8 +2157,11 @@ function facturesJointes_(t) {                        // les factures jointes à
    dernière demi-heure (au cas où un e-mail aurait été manqué), puis les e-mails d'avant, quelques demandes à chaque fois.
    Un fil va dans le libellé des demandes dont il cite la référence (objet ou texte) ; sinon, dans celui de la demande la
    plus récente du client avec qui il est échangé (son adresse e-mail). Un dossier Drive renommé ensuite garde son ancien
-   libellé. Pour tout arrêter : CLASSER_GMAIL = false (la tâche de chaque minute s'enlève alors d'elle-même). */
+   libellé. Rangé, un fil quitte la boîte de réception, comme dans un dossier (une réponse l'y ramène, et il est rangé
+   de nouveau dans la minute) ; pour le garder aussi dans la boîte de réception : ARCHIVER_RANGES = false.
+   Pour tout arrêter : CLASSER_GMAIL = false (la tâche de chaque minute s'enlève alors d'elle-même). */
 const CLASSER_GMAIL = true;
+const ARCHIVER_RANGES = true;                        // un e-mail rangé dans son libellé quitte la boîte de réception, comme dans un dossier
 const LIBELLE_PARENT = "Demandes du site";
 function classerEmails() { minuteurGmail_(); classerEmails_(); }   // à lancer une fois depuis l'éditeur : accès à Gmail, tâche de chaque minute, premier classement
 function minuteurGmail_() {                           // la tâche « nouveauxEmails », chaque minute (une seule)
@@ -2231,12 +2235,22 @@ function classeurGmail_(index, props) {               // le classement : libell�
     });
   };
   const poses = {};
-  const poser = () => Object.keys(aClasser).forEach(nom => {      // les libellés posés, 100 fils à la fois
-    const fils = Object.keys(aClasser[nom]).map(id => aClasser[nom][id]);
-    delete aClasser[nom];
-    try { for (let i = 0; i < fils.length; i += 100) libelle(nom).addToThreads(fils.slice(i, i + 100)); poses[nom] = true; }
-    catch (err) { console.error("Libellé Gmail « " + nom + " » : " + err); }
-  });
+  const poser = () => {                               // les libellés posés, 100 fils à la fois ; puis les fils rangés quittent la boîte de réception
+    const ranges = {};
+    Object.keys(aClasser).forEach(nom => {
+      const fils = Object.keys(aClasser[nom]).map(id => aClasser[nom][id]);
+      delete aClasser[nom];
+      try {
+        for (let i = 0; i < fils.length; i += 100) libelle(nom).addToThreads(fils.slice(i, i + 100));
+        poses[nom] = true;
+        fils.forEach(t => { ranges[t.getId()] = t; });  // jamais un fil sans son libellé
+      } catch (err) { console.error("Libellé Gmail « " + nom + " » : " + err); }
+    });
+    if (!ARCHIVER_RANGES) return;
+    const l = Object.keys(ranges).map(id => ranges[id]);
+    try { for (let i = 0; i < l.length; i += 100) GmailApp.moveThreadsToArchive(l.slice(i, i + 100)); }
+    catch (err) { console.error("Gmail, e-mails rangés hors de la boîte de réception : " + err); }
+  };
   return { tout: tout, libelles: libelles, poses: poses, classes: classes, demande: demande, classer: classer, poser: poser };
 }
 
@@ -2260,8 +2274,8 @@ function nouveauxEmails() {
       if (neufs.length) {
         const c = classeurGmail_(demandesGmail_(), PropertiesService.getScriptProperties());
         c.classer(neufs, true);
+        if (couleurs) nouveaux = nouveautes_(c.classes, depuis, cache);   // avant de les sortir de la boîte de réception
         c.poser();
-        if (couleurs) nouveaux = nouveautes_(c.classes, depuis, cache);
         const marques = {};
         cles.forEach(k => { marques[k] = "1"; });
         cache.putAll(marques, 21600);

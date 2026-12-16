@@ -184,6 +184,12 @@ d’une nouvelle demande dès son premier e-mail :
 - ceux **échangés avec l’adresse e-mail du client**, même sans référence ; un client qui a fait plusieurs demandes
   avec la même adresse : la plus récente.
 
+Comme dans un dossier, un e-mail rangé **quitte la boîte de réception** : on le retrouve dans son libellé. Une réponse
+du client ramène la conversation dans la boîte de réception, et elle est rangée de nouveau dans la minute (le libellé
+passe en rouge, voir plus bas). Les e-mails qui ne concernent aucune demande restent dans la boîte de réception. Un
+e-mail n’en sort jamais sans son libellé. Pour garder aussi les e-mails rangés dans la boîte de réception :
+`ARCHIVER_RANGES = false`.
+
 Une minute sans nouvel e-mail ne coûte qu’une recherche dans Gmail (moins d’une seconde), bien en dessous de ce que
 Google permet chaque jour. Toutes les 10 minutes (avec la tâche « prevenirDevis »), un passage complet reprend la
 dernière demi-heure, au cas où un e-mail aurait été manqué, et range les e-mails reçus ou envoyés avant la mise en
