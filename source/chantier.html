@@ -83,6 +83,7 @@ input[type=date]{min-width:11em}
 .etat.acc{background:color-mix(in srgb,var(--yellow) 35%,transparent)}
 .etat.brou{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .etat.sig{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.etat.lev{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .vide{color:var(--muted);padding:8px 2px}
 /* projet */
 .retour{justify-self:start}
@@ -121,6 +122,23 @@ input[type=date]{min-width:11em}
 .pv .att{display:flex;gap:.6rem;align-items:center;font-weight:600}
 .r-liste{margin:0;padding:0;list-style:none;display:grid;gap:12px}
 .r-liste li{display:grid;gap:6px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+/* levée des réserves */
+.reserve.lv{border-left-color:color-mix(in srgb,var(--ink) 22%,transparent)}
+.reserve.lv.propose{border-left-color:var(--ok)}
+.refus{font-size:.92rem;color:var(--warn);font-weight:600}
+.mini{font-size:.8rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.lv-detail{display:grid;gap:10px}
+.visites{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.visites li{display:grid;gap:8px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.visites .att{font-size:.92rem}
+.choix{border:0;margin:0;padding:0;display:grid;gap:12px;min-width:0}
+.choix .rv{display:grid;gap:8px;padding:12px;border-radius:12px;border:1.5px solid var(--line)}
+.choix .opts{display:flex;flex-wrap:wrap;gap:8px}
+.choix .opt{display:flex;align-items:center;gap:.55rem;padding:.5rem 1rem .5rem .75rem;min-height:48px;border-radius:999px;border:1.5px solid color-mix(in srgb,var(--ink) 30%,transparent);font-weight:600;cursor:pointer}
+.choix .opt input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--navy)}
+.choix .opt:has(input[value=oui]:checked){border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.choix .opt:has(input[value=non]:checked){border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.choix:disabled .opt{cursor:default;opacity:.75}
 /* signature */
 dialog{border:0;padding:0;width:min(640px,100%);max-height:100dvh;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}
 dialog::backdrop{background:rgb(5 12 31/.7)}
@@ -200,10 +218,11 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
         <div class="f"><label for="sg-c">Code reçu par e-mail</label><input id="sg-c" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></div>
         <button class="btn btn-y" type="button" id="sg-ok">Signer le procès-verbal</button>
         <button class="lien" type="button" id="sg-renvoi">Recevoir un nouveau code</button>
+        <button class="lien" type="button" id="sg-modif" hidden>Modifier les réponses</button>
       </div>
       <p class="msg" id="sg-msg" role="alert"></p>
       <div class="fini" id="sg-fin" hidden>
-        <b>Réception signée</b>
+        <b id="sg-fin-b">Réception signée</b>
         <p id="sg-fin-t"></p>
         <button class="btn btn-y petit" type="button" data-fermer>Fermer</button>
       </div>
@@ -227,6 +246,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   const dateHeure = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) +
     " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h"); };
   const pluriel = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+  const accorde = (n, mot, adj) => pluriel(n, mot) + " " + adj + (n > 1 ? "s" : "");      // 2 levées validées
   const ICONE_DOC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>';
   const ICONE_PHOTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.6l1.6-2.2h6.6L16.9 7h2.6A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg>';
 
@@ -282,10 +302,17 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
 
   /* ---------- la liste des projets ---------- */
   let projets = [], filtre = "cours";
-  const enCours = p => p.devis || p.reception || /accept|travaux|réception/i.test(p.statut);
+  const aLever = r => r.restantes == null ? r.reserves : r.restantes;
+  const termine = p => p.reception && p.reception.etat === "signee" && !aLever(p.reception);   // réceptionné, sans réserve à lever
+  const enCours = p => !termine(p) && (p.devis || p.reception || /accept|travaux|réception/i.test(p.statut));
   function etatProjet(p) {
     const r = p.reception;
-    if (r && r.etat === "signee") return `<span class="etat sig">Réceptionné le ${jourCourt(r.date)} · ${r.reserves ? pluriel(r.reserves, "réserve") : "sans réserves"}${r.pv === "attente" || r.pv === "en cours" ? " · PV en préparation" : ""}</span>`;
+    if (r && r.etat === "signee") {
+      const k = aLever(r), pv = r.pv === "attente" || r.pv === "en cours" ? " · PV en préparation" : "";
+      if (!r.reserves) return `<span class="etat sig">Réceptionné le ${jourCourt(r.date)} · sans réserves${pv}</span>`;
+      if (!k) return `<span class="etat sig">Terminé · réceptionné le ${jourCourt(r.date)}, ${r.reserves > 1 ? "les " + r.reserves + " réserves sont levées" : "la réserve est levée"}</span>`;
+      return `<span class="etat lev">Réceptionné le ${jourCourt(r.date)} · ${k < r.reserves ? k + " sur " + pluriel(r.reserves, "réserve") : pluriel(k, "réserve")} à lever avant le ${jourCourt(r.delai)}${pv}</span>`;
+    }
     if (r) return `<span class="etat brou">Réception en cours de saisie${r.reserves ? " · " + pluriel(r.reserves, "réserve") : ""}</span>`;
     if (p.devis) return `<span class="etat acc">Devis accepté le ${jourCourt(p.devis.date)}</span>`;
     return `<span class="etat">${echapper(p.statut || "Demande")}</span>`;
@@ -299,7 +326,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     const vide = $("liste-vide");
     vide.hidden = vus.length > 0;
     vide.textContent = !projets.length ? "Aucune demande pour l’instant." : q ? "Aucun projet ne correspond à cette recherche." :
-      "Aucun projet en cours (devis accepté ou réception commencée). Touchez « Tous » pour voir toutes les demandes.";
+      "Aucun projet en cours (devis accepté, réception à faire ou réserves à lever). Touchez « Tous » pour voir toutes les demandes.";
   }
   let route = "";                                     // ce qui est affiché : "liste" ou la référence d'un projet
   async function ouvrirProjets() {
@@ -357,7 +384,11 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   window.addEventListener("hashchange", aiguiller);
 
   /* ---------- un projet : le client, son devis, la réception ---------- */
-  let projet = null, rec = null, fichiers = {}, version = 0, attente = {}, suiviPv = 0;
+  let projet = null, rec = null, lev = null, fichiers = {}, version = 0, attente = {}, suiviPv = 0;
+  // ce qui se saisit : la réception, puis, une fois signée, la visite de levée des réserves
+  const enLevee = () => !!(rec && rec.signee);
+  const saisie = () => enLevee() ? lev : rec;
+  const cleBrouillon = () => K_BROUILLON + projet.reference + (enLevee() ? ":levee" : "");
   async function ouvrirProjet(reference) {
     route = reference;
     clearTimeout(suiviPv);
@@ -379,6 +410,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     projet = p;
     fichiers = p.fichiers || {};
     attente = {};
+    lev = null;
     const d = p.devis;
     $("fiche").innerHTML = `<div class="carte fiche"><p class="ref">${echapper(p.reference)}${p.date ? " · demande du " + jourCourt(p.date) : ""} · ${echapper(p.statut)}</p>` +
       `<h1>${echapper(p.nom)}</h1><p class="contact">${p.tel ? `<a href="tel:${echapper(p.tel.replace(/[^\d+]/g, ""))}">${echapper(p.tel)}</a>` : ""}` +
@@ -464,19 +496,11 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       <div class="f"><label for="p-${x.id}">Pièce</label><input id="p-${x.id}" list="pieces" autocomplete="off" placeholder="Salle de bain, chambre 2…"></div>
       <div class="f"><label for="t-${x.id}">Ce qui doit être repris</label><textarea id="t-${x.id}" placeholder="Fissure au joint entre cloison et plafond, sur 40 cm…"></textarea></div>
       <div class="photos"></div>
-      <div class="r-act">
-        <button class="btn btn-o petit" type="button" data-photo>${ICONE_PHOTO}Prendre une photo</button>
-        <button class="btn btn-o petit" type="button" data-fichier>Ajouter photo ou PDF</button>
-        <input type="file" accept="image/*" capture="environment" hidden data-in-photo>
-        <input type="file" accept="image/*,application/pdf" multiple hidden data-in-fichier>
-      </div>`;
+      ${BOUTONS_FICHIERS}`;
     const piece = li.querySelector("input[list]"), texte = li.querySelector("textarea");
     piece.value = x.piece; texte.value = x.texte;
     piece.addEventListener("input", () => { x.piece = piece.value; changer(); });
     texte.addEventListener("input", () => { x.texte = texte.value; changer(); });
-    li.querySelector("[data-photo]").addEventListener("click", () => li.querySelector("[data-in-photo]").click());
-    li.querySelector("[data-fichier]").addEventListener("click", () => li.querySelector("[data-in-fichier]").click());
-    li.querySelectorAll("input[type=file]").forEach(i => i.addEventListener("change", () => { ajouterFichiers(x, Array.from(i.files)); i.value = ""; }));
     li.querySelector("[data-suppr]").addEventListener("click", () => {
       if ((x.texte.trim() || x.fichiers.length) && !confirm("Supprimer cette réserve, sa description et ses photos ?")) return;
       rec.reserves = rec.reserves.filter(y => y !== x);
@@ -485,7 +509,20 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       majReserves();
       changer();
     });
-    li.querySelector(".photos").addEventListener("click", e => {
+    brancherFichiers(li, x);
+    return li;
+  }
+  const BOUTONS_FICHIERS = `<div class="r-act">
+        <button class="btn btn-o petit" type="button" data-photo>${ICONE_PHOTO}Prendre une photo</button>
+        <button class="btn btn-o petit" type="button" data-fichier>Ajouter photo ou PDF</button>
+        <input type="file" accept="image/*" capture="environment" hidden data-in-photo>
+        <input type="file" accept="image/*,application/pdf" multiple hidden data-in-fichier>
+      </div>`;
+  function brancherFichiers(li, x) {                 // les boutons photo / PDF d'une réserve, et ses tuiles
+    li.querySelector("[data-photo]").addEventListener("click", () => li.querySelector("[data-in-photo]").click());
+    li.querySelector("[data-fichier]").addEventListener("click", () => li.querySelector("[data-in-fichier]").click());
+    li.querySelectorAll("input[type=file]").forEach(i => i.addEventListener("change", () => { ajouterFichiers(x, Array.from(i.files)); i.value = ""; }));
+    li.querySelector(".photos:not(.avant)").addEventListener("click", e => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.retirer) { x.fichiers = x.fichiers.filter(id => id !== b.dataset.retirer); afficherTuiles(x); changer(); }
@@ -493,20 +530,25 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
       if (b.dataset.reessayer) { const t = (attente[x.id] || []).find(t => t.n === b.dataset.reessayer); if (t) { t.erreur = ""; afficherTuiles(x); file(() => envoyerFichier(x, t)); } }
     });
     afficherTuiles(x, li);
-    return li;
   }
+  const nomCourt = f => String(f.nom || "Document").replace(/^(Réception|Levée) [\d-]+ [\dh]+ \d+ - /, "");
+  const tuileFixe = (id, alt) => {                   // une photo ou un document déjà envoyé, sans bouton
+    const f = fichiers[id] || {};
+    return f.type === "photo" ? `<div class="tuile" data-f="${echapper(id)}" data-alt="${echapper(alt)}">${f.apercu ? `<img src="${f.apercu}" alt="${echapper(alt)}">` : '<span class="spin" aria-hidden="true"></span>'}</div>`
+                              : `<div class="tuile"><span class="doc">${ICONE_DOC}${echapper(nomCourt(f))}</span></div>`;
+  };
   function afficherTuiles(x, li) {
-    li = li || document.querySelector(`#rc-reserves [data-id="${x.id}"]`);
+    li = li || document.querySelector(`.reserve[data-id="${x.id}"]`);
     if (!li) return;
     const tuiles = x.fichiers.map(id => {
       const f = fichiers[id] || {};
       const dedans = f.type === "photo" ? (f.apercu ? `<img src="${f.apercu}" alt="Photo ${echapper(f.nom)}">` : '<span class="spin" aria-hidden="true"></span>')
-                                        : `<span class="doc">${ICONE_DOC}${echapper(String(f.nom || "Document").replace(/^Réception [\d-]+ [\dh]+ \d+ - /, ""))}</span>`;
+                                        : `<span class="doc">${ICONE_DOC}${echapper(nomCourt(f))}</span>`;
       return `<div class="tuile">${dedans}<button class="x" type="button" data-retirer="${echapper(id)}" aria-label="Retirer de la réserve">×</button></div>`;
     }).concat((attente[x.id] || []).map(t => t.erreur
       ? `<div class="tuile ko">${t.apercu ? `<img src="${t.apercu}" alt="">` : ""}<span>${echapper(t.erreur)}</span><button class="re" type="button" data-reessayer="${t.n}">Réessayer</button><button class="x" type="button" data-oublier="${t.n}" aria-label="Abandonner">×</button></div>`
       : `<div class="tuile att">${t.apercu ? `<img src="${t.apercu}" alt="">` : ""}<span class="spin" role="img" aria-label="Envoi en cours"></span></div>`));
-    li.querySelector(".photos").innerHTML = tuiles.join("");
+    li.querySelector(".photos:not(.avant)").innerHTML = tuiles.join("");
   }
 
   /* ---------- photos et PDF : réduits sur le téléphone, envoyés un par un ---------- */
@@ -515,7 +557,7 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   const envoisEnCours = () => Object.values(attente).some(l => l.some(t => !t.erreur));
   function ajouterFichiers(x, liste) {
     liste.forEach(f => {
-      const t = { n: "e" + (++nEnvoi), fichier: f, erreur: "", apercu: "" };
+      const t = { n: "e" + (++nEnvoi), fichier: f, erreur: "", apercu: "", etape: enLevee() ? "levee" : "" };
       (attente[x.id] = attente[x.id] || []).push(t);
       afficherTuiles(x);
       file(() => envoyerFichier(x, t));
@@ -540,12 +582,12 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
         afficherTuiles(x);
         corps = { type: "image/jpeg", donnees: t.grande, vignette: t.petite };
       }
-      const r = await appeler(Object.assign({ action: "chantier-fichier-envoi", reference: ref, nom: f.name || (pdf ? "document.pdf" : "photo.jpg") }, corps));
+      const r = await appeler(Object.assign({ action: "chantier-fichier-envoi", reference: ref, nom: f.name || (pdf ? "document.pdf" : "photo.jpg"), etape: t.etape }, corps));
       if (!r.ok) throw new Error(r.erreur || "Envoi refusé");
       if (!projet || projet.reference !== ref) return;
       fichiers[r.fichier.id] = Object.assign({}, r.fichier, { apercu: t.apercu });
       attente[x.id] = (attente[x.id] || []).filter(y => y !== t);
-      if (rec.reserves.includes(x)) { x.fichiers.push(r.fichier.id); changer(); }
+      if (enLevee() ? !!lev && lev.reserves[x.id] === x : rec.reserves.includes(x)) { x.fichiers.push(r.fichier.id); changer(); }
       afficherTuiles(x);
     } catch (err) {
       t.erreur = err instanceof HorsLigne ? "Pas de réseau" : err.message;
@@ -581,22 +623,31 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
         const r = await appeler({ action: "chantier-vignettes", reference: ref, ids: manque.slice(i, i + 40) });
         if (!r.ok || !projet || projet.reference !== ref) return;
         Object.entries(r.vignettes).forEach(([id, b64]) => { if (fichiers[id]) fichiers[id].apercu = "data:image/jpeg;base64," + b64; });
-        if (rec && rec.signee) afficherSignee(); else (rec ? rec.reserves : []).forEach(x => afficherTuiles(x));
+        majApercus();
       } catch (e) { return; }
     }
+  }
+
+  function majApercus() {                           // les vignettes arrivées : dans les tuiles affichées
+    document.querySelectorAll(".tuile[data-f]").forEach(t => {
+      const f = fichiers[t.dataset.f];
+      if (f && f.apercu && !t.querySelector("img")) t.innerHTML = `<img src="${f.apercu}" alt="${echapper(t.dataset.alt || "Photo")}">`;
+    });
+    const s = saisie();
+    if (s) (enLevee() ? Object.values(s.reserves) : s.reserves).forEach(x => afficherTuiles(x));
   }
 
   /* ---------- l'enregistrement : sur le téléphone tout de suite, au programme Google 1 seconde après ---------- */
   let minuteur = 0, envoi = null, relance = 0;
   function etatSauve(texte, erreur, enCours) {
-    const s = $("rc-sauve");
+    const s = $("rc-sauve") || $("lv-sauve");
     if (!s) return;
     s.className = "sauve" + (erreur ? " err" : "");
     s.innerHTML = (enCours ? '<span class="spin" aria-hidden="true"></span>' : "") + echapper(texte);
   }
   function changer() {
     version++;
-    ecrireStock(localStorage, K_BROUILLON + projet.reference, JSON.stringify({ rec, base, nonEnvoye: true }));
+    ecrireStock(localStorage, cleBrouillon(), JSON.stringify({ rec: saisie(), base, nonEnvoye: true, visites: enLevee() ? projet.levees.length : 0 }));
     etatSauve("Modifications en cours…");
     clearTimeout(minuteur);
     minuteur = setTimeout(enregistrerMaintenant, 1200);
@@ -604,27 +655,31 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   async function enregistrerMaintenant() {
     clearTimeout(minuteur);
     clearTimeout(relance);
-    if (!projet || !rec || rec.signee) return true;
+    if (!projet || !saisie()) return true;
     if (envoi) { await envoi; }
+    const s = saisie();
+    if (!projet || !s) return true;
+    const levee = enLevee(), cle = cleBrouillon();
     let local = null;
-    try { local = JSON.parse(lireStock(localStorage, K_BROUILLON + projet.reference) || "null"); } catch (e) {}
-    if ((!local || !local.nonEnvoye) && base) return true;      // rien de neuf, et la réception est déjà chez le programme Google
-    const ref = projet.reference, v = version, copie = JSON.parse(JSON.stringify(rec));
+    try { local = JSON.parse(lireStock(localStorage, cle) || "null"); } catch (e) {}
+    if ((!local || !local.nonEnvoye) && (base || levee)) return true;   // rien de neuf, et la saisie est déjà chez le programme Google
+    const ref = projet.reference, v = version, copie = levee ? copieLevee() : JSON.parse(JSON.stringify(rec));
+    const pareil = () => projet && projet.reference === ref && saisie() === s;
     etatSauve("Enregistrement…", false, true);
     envoi = (async () => {
       try {
-        const r = await appeler({ action: "chantier-reception", reference: ref, reception: copie });
-        if (r.signee) { ecrireStock(localStorage, K_BROUILLON + ref, null); if (projet && projet.reference === ref) ouvrirProjet(ref); return false; }
+        const r = await appeler(levee ? { action: "chantier-levee", reference: ref, levee: copie } : { action: "chantier-reception", reference: ref, reception: copie });
+        if (!levee && r.signee) { ecrireStock(localStorage, cle, null); if (projet && projet.reference === ref) ouvrirProjet(ref); return false; }
         if (!r.ok) throw new Error(r.erreur || "Enregistrement refusé");
-        if (!projet || projet.reference !== ref) return true;
+        if (!pareil()) return true;
         base = r.modifie;
         if (version === v) {
-          ecrireStock(localStorage, K_BROUILLON + ref, JSON.stringify({ rec, base, nonEnvoye: false }));
+          ecrireStock(localStorage, cle, JSON.stringify({ rec: s, base, nonEnvoye: false, visites: levee ? projet.levees.length : 0 }));
           etatSauve("Enregistrée à " + new Date(r.modifie).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h") + ".");
         }
         return true;
       } catch (err) {
-        if (projet && projet.reference === ref) {
+        if (pareil()) {
           etatSauve(err instanceof HorsLigne ? "Pas de réseau : la saisie est gardée sur ce téléphone et sera envoyée dès le retour de la connexion." : err.message, true);
           relance = setTimeout(enregistrerMaintenant, 20000);
         }
@@ -633,11 +688,11 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     })();
     const fait = await envoi;
     envoi = null;
-    if (fait && projet && projet.reference === ref && version !== v) return enregistrerMaintenant();
+    if (fait && pareil() && version !== v) return enregistrerMaintenant();
     return fait;
   }
-  window.addEventListener("online", () => { if (projet && rec && !rec.signee) enregistrerMaintenant(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && projet && rec && !rec.signee) enregistrerMaintenant(); });
+  window.addEventListener("online", () => { if (projet && saisie()) enregistrerMaintenant(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && projet && saisie()) enregistrerMaintenant(); });
 
   /* ---------- la signature du client : relecture, déclaration, code reçu par e-mail ---------- */
   const reservesSignees = () => rec.reserves.filter(x => x.texte.trim() || x.fichiers.length);
@@ -652,9 +707,27 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     if (!projet.email) return "Cette demande n’a pas d’adresse e-mail : le client ne peut pas recevoir de code.";
     return "";
   }
+  let modeSignature = "reception";                  // le dialogue sert à la réception et aux visites de levée
+  function preparerDialogue(levee) {
+    modeSignature = levee ? "levee" : "reception";
+    $("sg-titre").textContent = levee ? "Levée des réserves" : "Procès-verbal de réception des travaux";
+    $("sg-ok").textContent = levee ? "Valider la levée des réserves" : "Signer le procès-verbal";
+    $("sg-fin-b").textContent = levee ? "Levée des réserves validée" : "Réception signée";
+    $("sg-modif").hidden = !levee;
+  }
+  function montrerDialogue() {
+    $("sg-accord").checked = false;
+    $("sg-nom").value = projet.nom || "";
+    $("sg-c").value = "";
+    $("sg-msg").textContent = "";
+    $("sg-1").hidden = false; $("sg-2").hidden = true; $("sg-fin").hidden = true;
+    $("signer").showModal();
+    $("signer").querySelector(".dlg-c").scrollTop = 0;
+  }
   function ouvrirSignature() {
     const manque = verifierAvantSignature();
     if (manque) { etatSauve(manque, true); $("rc-sauve").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    preparerDialogue(false);
     const rs = reservesSignees(), n = rs.length;
     const nbPhotos = x => { const p = x.fichiers.filter(id => fichiers[id] && fichiers[id].type === "photo").length, d = x.fichiers.length - p;
       return [p ? pluriel(p, "photo") : "", d ? pluriel(d, "document") : ""].filter(Boolean).join(", "); };
@@ -673,26 +746,23 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     $("sg-decl").textContent = "J’ai visité les travaux avec l’entreprise et je les accepte " +
       (n ? `avec ${n > 1 ? "les " + n + " réserves" : "la réserve"} ci-dessus, à lever au plus tard le ${jourLong(rec.delai)}` : "sans réserves") +
       ". Je signe le procès-verbal de réception des travaux (article 1792-6 du Code civil).";
-    $("sg-accord").checked = false;
-    $("sg-nom").value = projet.nom || "";
-    $("sg-c").value = "";
-    $("sg-msg").textContent = "";
-    $("sg-1").hidden = false; $("sg-2").hidden = true; $("sg-fin").hidden = true;
-    $("signer").showModal();
-    $("signer").querySelector(".dlg-c").scrollTop = 0;
+    montrerDialogue();
   }
   async function demanderCode() {
-    const m = $("sg-msg"), b = $("sg-code");
+    const m = $("sg-msg"), b = $("sg-code"), levee = modeSignature === "levee";
     m.textContent = "";
+    let choix = null;
+    if (levee) { const c = lireChoix(); if (c.erreur) { m.textContent = c.erreur; return; } choix = c.choix; }
     if (!$("sg-accord").checked) { m.textContent = "Le client doit cocher la déclaration."; return; }
     if ($("sg-nom").value.trim().length < 2) { m.textContent = "Indiquez les nom et prénom du client."; return; }
     b.disabled = $("sg-renvoi").disabled = true;
     try {
-      if (!(await enregistrerMaintenant())) throw new Error("La réception n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
-      const r = await appeler({ action: "chantier-reception-code", reference: projet.reference });
-      if (r.signee) { $("signer").close(); ouvrirProjet(projet.reference); return; }
+      if (!(await enregistrerMaintenant())) throw new Error((levee ? "La levée des réserves" : "La réception") + " n’a pas pu être enregistrée : vérifiez la connexion et réessayez.");
+      const r = await appeler(levee ? { action: "chantier-levee-code", reference: projet.reference, choix } : { action: "chantier-reception-code", reference: projet.reference });
+      if (!levee && r.signee) { $("signer").close(); ouvrirProjet(projet.reference); return; }
       if (!r.ok) throw new Error(r.erreur);
       $("sg-email").textContent = r.email;
+      if (levee) $("sg-choix").disabled = true;           // les réponses sont celles du code envoyé
       $("sg-1").hidden = true; $("sg-2").hidden = false;
       $("sg-c").value = "";
       $("sg-c").focus();
@@ -700,15 +770,16 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
     finally { b.disabled = $("sg-renvoi").disabled = false; }
   }
   async function signer() {
-    const m = $("sg-msg"), b = $("sg-ok"), code = $("sg-c").value.replace(/\D/g, "");
+    const m = $("sg-msg"), b = $("sg-ok"), code = $("sg-c").value.replace(/\D/g, ""), levee = modeSignature === "levee";
     m.textContent = "";
     if (code.length !== 6) { m.textContent = "Le code a 6 chiffres."; return; }
     b.disabled = true;
     try {
-      const r = await appeler({ action: "chantier-reception-signer", reference: projet.reference, code, nom: $("sg-nom").value.trim(),
+      const r = await appeler({ action: levee ? "chantier-levee-signer" : "chantier-reception-signer", reference: projet.reference, code, nom: $("sg-nom").value.trim(),
                                 accord: $("sg-accord").checked, navigateur: navigator.userAgent });
-      if (r.nouveauCode) { $("sg-1").hidden = false; $("sg-2").hidden = true; }
+      if (r.nouveauCode) { $("sg-1").hidden = false; $("sg-2").hidden = true; if (levee) $("sg-choix").disabled = false; }
       if (!r.ok) throw new Error(r.erreur);
+      if (levee) { leveeValidee(r); return; }
       ecrireStock(localStorage, K_BROUILLON + projet.reference, null);
       projet.reception = r.reception;
       rec = r.reception;
@@ -723,42 +794,236 @@ dialog::backdrop{background:rgb(5 12 31/.7)}
   }
   $("sg-code").addEventListener("click", demanderCode);
   $("sg-renvoi").addEventListener("click", () => { $("sg-1").hidden = false; $("sg-2").hidden = true; demanderCode(); });
+  $("sg-modif").addEventListener("click", () => { $("sg-choix").disabled = false; $("sg-1").hidden = false; $("sg-2").hidden = true; $("sg-msg").textContent = ""; });
   $("sg-ok").addEventListener("click", signer);
   $("sg-c").addEventListener("keydown", e => { if (e.key === "Enter") signer(); });
   $("signer").addEventListener("click", e => { if (e.target.closest("[data-fermer]")) $("signer").close(); });
 
-  /* ---------- la réception signée : le procès-verbal ---------- */
+  /* ---------- la réception signée : le procès-verbal, puis la levée des réserves ---------- */
+  const pvAttente = x => x === "attente" || x === "en cours";
+  const titreReserve = x => `Réserve n° ${x.n}${x.piece ? " · " + echapper(x.piece) : ""}`;
+  function htmlPvReception() {
+    const r = projet.reception;
+    return projet.pvUrl && !pvAttente(r.pv) ? `<a class="btn btn-y" href="${echapper(projet.pvUrl)}" target="_blank" rel="noopener">${ICONE_DOC}Ouvrir le procès-verbal</a>`
+      : r.pv === "echec" ? `<p class="msg">Le procès-verbal n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
+      : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal en préparation : il arrive par e-mail dans quelques minutes.</p>`;
+  }
+  function htmlVisites() {
+    return (projet.levees || []).map(v => {
+      const oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
+      return `<li><b>Visite n° ${v.n} du ${jourLong(v.date)}</b>` +
+        `<span>${[oui ? accorde(oui, "levée", "validée") : "", non ? accorde(non, "levée", "non validée") : ""].filter(Boolean).join(", ")} · ` +
+        `validée par ${echapper(v.signee.nom)} le ${dateHeure(v.signee.date)}</span><div class="pv">` +
+        (v.pvUrl && !pvAttente(v.pv) ? `<a class="btn btn-o petit" href="${echapper(v.pvUrl)}" target="_blank" rel="noopener">${ICONE_DOC}Procès-verbal de levée n° ${v.n}</a>`
+          : v.pv === "echec" ? `<p class="msg">Le procès-verbal de levée n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
+          : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal de levée en préparation : il arrive par e-mail dans quelques minutes.</p>`) + "</div></li>";
+    }).join("");
+  }
+  const etatReserve = x => x.etat === "levee" ? `<span class="etat sig">Levée le ${jourCourt(x.levee.date)}</span>`
+    : x.refus ? `<span class="etat lev">À lever · levée non validée le ${jourCourt(x.refus.date)}</span>` : `<span class="etat">À lever</span>`;
   function afficherSignee() {
     const r = projet.reception;
     rec = r;
-    const n = r.reserves.length, s = r.signee, pret = projet.pvUrl && r.pv !== "attente";
+    attente = {};
+    const n = r.reserves.length, s = r.signee, ouvertes = r.reserves.filter(x => x.etat !== "levee");
     $("reception").innerHTML = `<div class="carte signee">
       <h2>Réception du ${jourLong(r.date)}</h2>
       <span class="badge${n ? " avec" : ""}">${n ? "Avec " + pluriel(n, "réserve") : "Sans réserves"}</span>
       <p>Signée par ${echapper(s.nom)} le ${dateHeure(s.date)}, avec un code envoyé à ${echapper(s.email)}. Représentant de l’entreprise : ${echapper(r.representant)}.</p>
-      ${n ? `<p>Réserves à lever au plus tard le <b>${jourLong(r.delai)}</b>.</p>` : ""}
-      <div class="pv">${pret ? `<a class="btn btn-y" href="${echapper(projet.pvUrl)}" target="_blank" rel="noopener">${ICONE_DOC}Ouvrir le procès-verbal</a>`
-        : r.pv === "echec" ? `<p class="msg">Le procès-verbal n’a pas pu être établi : prévenez la personne qui gère le programme Google.</p>`
-        : `<p class="att"><span class="spin" aria-hidden="true"></span>Procès-verbal en préparation : il arrive par e-mail dans quelques minutes.</p>`}</div>
-      ${n ? `<ol class="r-liste">${r.reserves.map(x => `<li><b>Réserve n° ${x.n}${x.piece ? " · " + echapper(x.piece) : ""}</b><p>${echapper(x.texte)}</p>` +
-          (x.fichiers.length ? `<div class="photos">${x.fichiers.map(id => { const f = fichiers[id] || {};
-            return `<div class="tuile">${f.type === "photo" ? (f.apercu ? `<img src="${f.apercu}" alt="Photo de la réserve ${x.n}">` : '<span class="spin" aria-hidden="true"></span>')
-              : `<span class="doc">${ICONE_DOC}${echapper(String(f.nom || "Document").replace(/^Réception [\d-]+ [\dh]+ \d+ - /, ""))}</span>`}</div>`; }).join("")}</div>` : "") + "</li>").join("")}</ol>` : ""}
+      ${ouvertes.length ? `<p>Réserves à lever au plus tard le <b>${jourLong(r.delai)}</b>.</p>` : ""}
+      <div class="pv" id="pv-rec">${htmlPvReception()}</div>
+      ${n ? `<ol class="r-liste">${r.reserves.map(x => `<li><b>${titreReserve(x)}</b>${etatReserve(x)}<p>${echapper(x.texte)}</p>` +
+          (x.fichiers.length ? `<div class="photos">${x.fichiers.map(id => tuileFixe(id, "Photo de la réserve " + x.n)).join("")}</div>` : "") + "</li>").join("")}</ol>` : ""}
       <p class="note">Le procès-verbal est rangé dans le <a href="${echapper(projet.dossierUrl)}" target="_blank" rel="noopener">dossier Drive</a> de la demande ; le client le retrouve aussi sur le site, dans « Mon projet ».</p>
-    </div>`;
-    if (!pret && r.pv !== "echec") suivrePv();
-    chargerVignettes(r.reserves.flatMap(x => x.fichiers));
+    </div>` + (n ? carteLevee(ouvertes) : "");
+    lev = null;
+    if (ouvertes.length) brancherLevee(ouvertes);
+    suivrePv();
+    chargerVignettes(r.reserves.flatMap(x => x.fichiers).concat(lev ? Object.values(lev.reserves).flatMap(y => y.fichiers) : []));
+  }
+
+  /* ---------- la visite de levée des réserves : l'entreprise marque les réserves reprises, le client valide ---------- */
+  function carteLevee(ouvertes) {
+    const r = projet.reception, n = r.reserves.length, k = ouvertes.length, visites = projet.levees || [];
+    let h = `<div class="carte" id="levee"><h2>Levée des réserves</h2>` +
+      (k ? `<p>${k === n ? (n > 1 ? "Les " + n + " réserves restent" : "La réserve reste") : pluriel(k, "réserve") + " sur " + n + (k > 1 ? " restent" : " reste")} à lever, au plus tard le <b>${jourLong(r.delai)}</b>.</p>`
+         : `<span class="badge">Toutes les réserves sont levées</span><p>Le chantier est terminé : ${n > 1 ? "les " + n + " réserves notées à la réception sont levées" : "la réserve notée à la réception est levée"}.</p>`) +
+      (visites.length ? `<ul class="visites" id="lv-visites">${htmlVisites()}</ul>` : "");
+    if (k) h += `<h3>${visites.length ? "Nouvelle visite de levée" : "Visite de levée des réserves"}</h3>
+      <p class="note">Avec le client : cochez chaque réserve reprise, décrivez les travaux réalisés et ajoutez une photo après travaux. Le client valide ensuite chaque levée sur ce téléphone.</p>
+      <div class="row2">
+        <div class="f"><label for="lv-date">Date de la visite</label><input type="date" id="lv-date"></div>
+        <div class="f"><label for="lv-rep">Représentant de l’entreprise</label><input id="lv-rep" autocomplete="name" placeholder="Prénom Nom"></div>
+      </div>
+      <ol class="reserves" id="lv-reserves"></ol>
+      <p class="sauve" id="lv-sauve" aria-live="polite"></p>
+      <div class="signer-z">
+        <button class="btn btn-y" type="button" id="lv-signer">Faire valider la levée par le client</button>
+        <p class="note">Le client vérifie chaque réserve et valide, ou non, sa levée avec un code reçu à son adresse e-mail (${echapper(projet.email || "aucune")}). Le procès-verbal de levée en PDF lui est ensuite envoyé, ainsi qu’à vous.</p>
+      </div>`;
+    return h + "</div>";
+  }
+  function preparerLevee(ouvertes) {                 // le brouillon : celui du téléphone s'il n'a pas pu partir, sinon celui du programme Google
+    const l = projet.levee, nv = (projet.levees || []).length;
+    let local = null;
+    try { local = JSON.parse(lireStock(localStorage, cleBrouillon()) || "null"); } catch (e) {}
+    const garder = local && local.nonEnvoye && local.rec && local.visites === nv && (!l || !local.base || local.base === l.modifie);
+    if (garder) lev = local.rec;
+    else if (l) lev = { date: l.date, representant: l.representant, reserves: {} };
+    else lev = { date: jourIso(), representant: lireStock(localStorage, K_REP) || projet.reception.representant || "", reserves: {} };
+    if (!garder && l) Object.entries(l.reserves).forEach(([id, y]) => { lev.reserves[id] = { id, propose: true, commentaire: y.commentaire, fichiers: y.fichiers.slice() }; });
+    const reserves = {};
+    ouvertes.forEach(x => {
+      const y = lev.reserves[x.id];
+      reserves[x.id] = y ? Object.assign(y, { id: x.id, commentaire: y.commentaire || "", fichiers: (y.fichiers || []).filter(id => fichiers[id]) })
+                         : { id: x.id, propose: false, commentaire: "", fichiers: [] };
+    });
+    lev.reserves = reserves;
+    base = l ? l.modifie : "";
+    version = 0;
+    return garder;
+  }
+  const copieLevee = () => ({ date: lev.date, representant: lev.representant, reserves: Object.fromEntries(Object.values(lev.reserves).filter(y => y.propose)
+    .map(y => [y.id, { commentaire: y.commentaire, fichiers: y.fichiers.slice() }])) });
+  function brancherLevee(ouvertes) {
+    const deCeTelephone = preparerLevee(ouvertes);
+    $("lv-date").value = lev.date;
+    $("lv-rep").value = lev.representant;
+    $("lv-date").addEventListener("input", e => { lev.date = e.target.value; changer(); });
+    $("lv-rep").addEventListener("input", e => { lev.representant = e.target.value; ecrireStock(localStorage, K_REP, lev.representant.trim()); changer(); });
+    ouvertes.forEach(x => $("lv-reserves").append(carteLeveeReserve(x)));
+    $("lv-signer").addEventListener("click", ouvrirValidation);
+    if (deCeTelephone) changer();
+    else if (projet.levee) etatSauve("Enregistrée le " + dateHeure(projet.levee.modifie) + ".");
+  }
+  function carteLeveeReserve(x) {
+    const y = lev.reserves[x.id], li = document.createElement("li");
+    li.className = "reserve lv" + (y.propose ? " propose" : "");
+    li.dataset.id = x.id;
+    li.innerHTML = `<div class="r-tete"><h3>${titreReserve(x)}</h3></div>
+      <p>${echapper(x.texte)}</p>
+      ${x.refus ? `<p class="refus">Levée non validée par le client le ${jourCourt(x.refus.date)} : « ${echapper(x.refus.remarque)} »</p>` : ""}
+      <label class="case"><input type="checkbox" data-propose><span>Travaux de reprise faits : à faire valider par le client</span></label>
+      <div class="lv-detail"${y.propose ? "" : " hidden"}>
+        <div class="f"><label for="lv-t-${x.id}">Travaux réalisés</label><textarea id="lv-t-${x.id}" placeholder="Joint repris : bande armée, enduit, ponçage…"></textarea></div>
+        <p class="mini">Après travaux</p>
+        <div class="photos"></div>
+        ${BOUTONS_FICHIERS}
+      </div>`;
+    const caseP = li.querySelector("[data-propose]"), texte = li.querySelector("textarea"), detail = li.querySelector(".lv-detail");
+    caseP.checked = y.propose;
+    texte.value = y.commentaire;
+    caseP.addEventListener("change", () => {
+      y.propose = caseP.checked;
+      detail.hidden = !y.propose;
+      li.classList.toggle("propose", y.propose);
+      changer();
+      if (y.propose && !y.commentaire.trim()) texte.focus();
+    });
+    texte.addEventListener("input", () => { y.commentaire = texte.value; changer(); });
+    brancherFichiers(li, y);
+    return li;
+  }
+  const proposees = () => lev ? projet.reception.reserves.filter(x => lev.reserves[x.id] && lev.reserves[x.id].propose) : [];
+  function verifierLevee() {
+    if (envoisEnCours()) return "Des photos sont encore en cours d’envoi : attendez qu’elles soient toutes envoyées.";
+    if (Object.values(attente).some(l => l.length)) return "Une photo ou un document n’a pas pu être envoyé : réessayez-le ou retirez-le.";
+    if (!lev.date || lev.date < projet.reception.date) return "Indiquez la date de la visite (le jour de la réception ou après).";
+    if (!lev.representant.trim()) return "Indiquez qui représente l’entreprise.";
+    const ps = proposees();
+    if (!ps.length) return "Cochez au moins une réserve dont les travaux de reprise sont faits.";
+    const vide = ps.find(x => lev.reserves[x.id].commentaire.trim().length < 3);
+    if (vide) return `Décrivez les travaux réalisés pour la réserve n° ${vide.n}.`;
+    if (!projet.email) return "Cette demande n’a pas d’adresse e-mail : le client ne peut pas recevoir de code.";
+    return "";
+  }
+  function ouvrirValidation() {
+    const manque = verifierLevee();
+    if (manque) { etatSauve(manque, true); $("lv-sauve").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    preparerDialogue(true);
+    const r = projet.reception, ps = proposees();
+    $("sg-resume").innerHTML = `<dl>
+        <dt>Entreprise</dt><dd>{{nom}}, représentée par ${echapper(lev.representant)}</dd>
+        <dt>Client</dt><dd>${echapper(projet.nom)}</dd>
+        <dt>Chantier</dt><dd>${echapper(r.adresse)}</dd>
+        <dt>Réception</dt><dd>${jourLong(r.date)}, ${pluriel(r.reserves.length, "réserve")}</dd>
+        <dt>Visite</dt><dd>${jourLong(lev.date)}</dd>
+      </dl>
+      <p>Pour chaque réserve, vérifiez les travaux avec l’entreprise, puis répondez :</p>
+      <fieldset class="choix" id="sg-choix">${ps.map(x => { const y = lev.reserves[x.id]; return `<div class="rv" data-id="${echapper(x.id)}">
+        <b>${titreReserve(x)}</b>
+        <p>${echapper(x.texte)}</p>
+        ${x.fichiers.length ? `<p class="mini">À la réception</p><div class="photos">${x.fichiers.map(id => tuileFixe(id, "Photo de la réserve " + x.n + " à la réception")).join("")}</div>` : ""}
+        <p><b>Travaux réalisés :</b> ${echapper(y.commentaire.trim())}</p>
+        ${y.fichiers.length ? `<p class="mini">Après travaux</p><div class="photos">${y.fichiers.map(id => tuileFixe(id, "Photo de la réserve " + x.n + " après travaux")).join("")}</div>` : ""}
+        <div class="opts" role="radiogroup" aria-label="Levée de la réserve n° ${x.n}">
+          <label class="opt"><input type="radio" name="ch-${echapper(x.id)}" value="oui">Je valide la levée</label>
+          <label class="opt"><input type="radio" name="ch-${echapper(x.id)}" value="non">Je ne valide pas</label>
+        </div>
+        <div class="f" data-rq hidden><label for="rq-${echapper(x.id)}">Pourquoi ? Votre remarque figure au procès-verbal.</label><textarea id="rq-${echapper(x.id)}" maxlength="500"></textarea></div>
+      </div>`; }).join("")}</fieldset>`;
+    $("sg-choix").addEventListener("change", e => {
+      const rv = e.target.closest(".rv");
+      if (!rv || e.target.type !== "radio") return;
+      const non = rv.querySelector('input[value="non"]').checked;
+      rv.querySelector("[data-rq]").hidden = !non;
+      if (non) rv.querySelector("textarea").focus();
+    });
+    $("sg-decl").textContent = "J’ai vérifié avec l’entreprise les travaux de reprise des réserves ci-dessus. Je valide la levée de celles pour lesquelles " +
+      "j’ai répondu « Je valide la levée » ; les autres restent à lever.";
+    montrerDialogue();
+  }
+  function lireChoix() {
+    const choix = {};
+    for (const x of proposees()) {
+      const rv = document.querySelector(`#sg-choix .rv[data-id="${CSS.escape(x.id)}"]`), coche = rv && rv.querySelector("input[type=radio]:checked");
+      if (!coche) return { erreur: `Indiquez si vous validez la levée de la réserve n° ${x.n}.` };
+      const remarque = rv.querySelector("textarea").value.trim();
+      if (coche.value === "non" && remarque.length < 3) return { erreur: `Indiquez pourquoi vous ne validez pas la levée de la réserve n° ${x.n}.` };
+      choix[x.id] = { accord: coche.value === "oui", remarque: coche.value === "oui" ? "" : remarque };
+    }
+    return { choix };
+  }
+  function leveeValidee(r) {
+    ecrireStock(localStorage, K_BROUILLON + projet.reference + ":levee", null);
+    projet.reception = r.reception;
+    projet.levees = r.levees;
+    projet.levee = null;
+    const v = r.levees[r.levees.length - 1], oui = v.reserves.filter(x => x.accord).length, non = v.reserves.length - oui;
+    const reste = r.reception.reserves.filter(x => x.etat !== "levee").length;
+    $("sg-2").hidden = true;
+    $("sg-fin").hidden = false;
+    $("sg-fin-t").textContent = `Visite du ${jourLong(v.date)} validée par ${v.signee.nom} : ` +
+      [oui ? accorde(oui, "levée", "validée") : "", non ? accorde(non, "levée", "non validée") : ""].filter(Boolean).join(", ") + ". " +
+      (reste ? (reste > 1 ? reste + " réserves restent" : "1 réserve reste") + " à lever. " : "Toutes les réserves sont levées : le chantier est terminé. ") +
+      "Le procès-verbal de levée en PDF est envoyé par e-mail au client et à l’entreprise dans quelques minutes.";
+    afficherSignee();
+  }
+
+  /* ---------- les procès-verbaux en préparation : on regarde de temps en temps s'ils sont prêts ---------- */
+  function pvEnAttente() {
+    const r = projet && projet.reception;
+    if (!r || !r.signee) return false;
+    return (r.pv !== "echec" && (pvAttente(r.pv) || !projet.pvUrl)) || (projet.levees || []).some(v => v.pv !== "echec" && (pvAttente(v.pv) || !v.pvUrl));
   }
   function suivrePv(k = 0) {
     clearTimeout(suiviPv);
-    if (k >= 8) return;
+    if (k >= 8 || !pvEnAttente()) return;
     const ref = projet.reference;
     suiviPv = setTimeout(async () => {
       try {
         const r = await appeler({ action: "chantier-projet", reference: ref });
-        if (!r.ok || !projet || projet.reference !== ref || $("v-projet").hidden) return;
-        if (r.projet.pvUrl && r.projet.reception.pv !== "attente") { Object.assign(projet, r.projet); fichiers = Object.assign(r.projet.fichiers, fichiers); afficherSignee(); }
-        else suivrePv(k + 1);
+        if (!r.ok || !projet || projet.reference !== ref || $("v-projet").hidden || !enLevee()) return;
+        const p = r.projet;
+        if ((p.levees || []).length !== (projet.levees || []).length) { afficherProjet(p); return; }   // validée depuis un autre téléphone
+        projet.pvUrl = p.pvUrl;
+        projet.reception.pv = p.reception.pv;
+        projet.reception.pvId = p.reception.pvId;
+        projet.levees = p.levees;
+        fichiers = Object.assign(p.fichiers, fichiers);
+        $("pv-rec").innerHTML = htmlPvReception();
+        if ($("lv-visites")) $("lv-visites").innerHTML = htmlVisites();
+        suivrePv(k + 1);
       } catch (e) { suivrePv(k + 1); }
     }, k ? 60000 : 45000);
   }

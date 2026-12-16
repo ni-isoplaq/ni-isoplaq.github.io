@@ -51,6 +51,11 @@
  * en PDF (« PV de réception - référence.pdf », avec ou sans réserves, photos comprises) est établi une minute après par
  * la tâche « preparerDocuments », rangé dans le dossier de la demande et envoyé au client et à l'entreprise ; statut
  * « Réception avec réserves » ou « Terminé », colonne « Réception ». Le client le retrouve dans « Mon projet ».
+ * Levée des réserves, dans l'espace chantier : l'entreprise marque les réserves reprises (travaux réalisés, photos après
+ * travaux) ; le client, avec elle, valide ou non chaque levée et confirme avec un code reçu par e-mail. Chaque visite
+ * donne un « PV de levée des réserves » (photos avant et après), envoyé au client et à l'entreprise ; une réserve non
+ * validée reste ouverte. Toutes levées : statut « Terminé ». prevenirDevis rappelle à l'entreprise, par e-mail, les
+ * réserves encore ouvertes 3 jours avant la date limite de levée, puis le lendemain de cette date.
  * Photos et documents des réserves : dossier « Chantier » de la demande ; données : NOM_DONNEES_CHANTIER.
  */
 
@@ -388,10 +393,10 @@ function actionDevis_(d) {
   // un devis du dossier, un document de l'acceptation (devis signé, certificat, accusé de rétractation), le procès-verbal de réception
   const id = String(d.id || ""), a = lireAcceptation_(reference), c = chantierPublic_(reference);
   let fichier = tous.filter(f => f.getId() === id)[0], genre = "devis";
-  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && c.reception.pvId === id))) {
+  if (!fichier && id && ((a && [a.copieId, a.certificatId, a.retractationId].indexOf(id) >= 0) || (c && (c.reception.pvId === id || c.levees.some(v => v.pvId === id))))) {
     fichier = trouver_(() => DriveApp.getFileById(id));
     if (fichier && fichier.isTrashed()) fichier = null;
-    genre = a && id === a.copieId ? "signe" : a && id === a.certificatId ? "certificat" : a && id === a.retractationId ? "retractation" : "pv";
+    genre = a && id === a.copieId ? "signe" : a && id === a.certificatId ? "certificat" : a && id === a.retractationId ? "retractation" : c.reception.pvId === id ? "pv" : "pvl";
   }
   if (!fichier) return { ok: false, erreur: "Ce devis n'est plus disponible." };
   if (d.action === "devis-remarque" && genre !== "devis") return { ok: false, erreur: "Les remarques portent sur un devis." };
@@ -407,10 +412,12 @@ function actionDevis_(d) {
       replyTo: DESTINATAIRE,
       name: NOM,
       subject: NOM + " · " + { devis: "votre devis", signe: "votre devis accepté", certificat: "certificat d'acceptation de votre devis",
-                               retractation: "accusé de réception de votre rétractation", pv: "procès-verbal de réception de vos travaux" }[genre] + ", demande " + reference,
+                               retractation: "accusé de réception de votre rétractation", pv: "procès-verbal de réception de vos travaux",
+                               pvl: "procès-verbal de levée des réserves" }[genre] + ", demande " + reference,
       body: ["Bonjour " + dem.nom + ",", "", { devis: "Voici votre devis", signe: "Voici votre devis accepté", certificat: "Voici le certificat d'acceptation de votre devis",
                                               retractation: "Voici l'accusé de réception de votre rétractation",
-                                              pv: "Voici le procès-verbal de réception de vos travaux" }[genre] + ", pour votre demande " + reference + ".",
+                                              pv: "Voici le procès-verbal de réception de vos travaux",
+                                              pvl: "Voici le procès-verbal de levée des réserves de vos travaux" }[genre] + ", pour votre demande " + reference + ".",
              "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous en rappelant votre référence.",
              "", "À bientôt,", NOM].join("\n"),
       attachments: [doc]
@@ -1004,6 +1011,9 @@ function actionChantier_(d) {
   if (d.action === "chantier-reception") return enregistrerReception_(reference, dossier, d.reception);
   if (d.action === "chantier-reception-code") return codeReception_(reference, dem, dossier);
   if (d.action === "chantier-reception-signer") return signerReception_(reference, dem, dossier, d);
+  if (d.action === "chantier-levee") return enregistrerLevee_(reference, dossier, d.levee);
+  if (d.action === "chantier-levee-code") return codeLevee_(reference, dem, dossier, d.choix);
+  if (d.action === "chantier-levee-signer") return signerLevee_(reference, dem, dossier, d);
   return { ok: false, erreur: "Action inconnue." };
 }
 
@@ -1027,18 +1037,19 @@ function projetsChantier_() {                         // les demandes, la plus r
     if (!FORME_REFERENCE.test(dem.reference)) return null;
     const a = lireJson_(props["acceptation:" + dem.reference]), c = lireJson_(props["chantier:" + dem.reference]);
     return { reference: dem.reference, date: dem.date, nom: dem.nom, commune: dem.commune, cp: dem.cp, statut: dem.statut,
-             devis: a && !a.retracte ? { nom: a.devisNom, date: a.date } : null, reception: c && c.reception || null };
+             devis: a && !a.retracte ? { nom: a.devisNom, date: a.date } : null,
+             reception: c && c.reception ? Object.assign({ visites: (c.levees || []).length }, c.reception) : null };
   }).filter(Boolean).reverse().slice(0, 400);
   return { ok: true, projets: projets };
 }
 
 function projet_(reference, dem, dossier) {
   const c = lireChantier_(reference, dossier).donnees, a = lireAcceptation_(reference), r = c.reception;
-  const pv = r && r.pvId && trouver_(() => DriveApp.getFileById(r.pvId));
+  const lien = id => { const f = id && trouver_(() => DriveApp.getFileById(id)); return f ? f.getUrl() : ""; };
   return { reference: reference, nom: dem.nom, email: dem.email, tel: dem.tel, cp: dem.cp, commune: dem.commune, statut: dem.statut,
-           date: dem.date, dossierUrl: dossier.getUrl(), pvUrl: pv ? pv.getUrl() : "",
+           date: dem.date, dossierUrl: dossier.getUrl(), pvUrl: r ? lien(r.pvId) : "",
            devis: a && !a.retracte ? { nom: a.devisNom, date: a.date, adresse: a.adresse || "", signataire: a.nom, tel: a.tel || "" } : null,
-           reception: r, fichiers: c.fichiers };
+           reception: r, fichiers: c.fichiers, levee: c.levee, levees: c.levees.map(v => Object.assign({ pvUrl: lien(v.pvId) }, v)) };
 }
 
 /* --- les données du chantier : un fichier JSON dans le dossier de la demande, et un résumé dans les propriétés --- */
@@ -1053,6 +1064,8 @@ function lireChantier_(reference, dossier) {
   const donnees = (fichier && lireJson_(fichier.getBlob().getDataAsString("UTF-8"))) || {};
   donnees.fichiers = donnees.fichiers || {};
   donnees.reception = donnees.reception || null;
+  donnees.levee = donnees.levee || null;               // la visite de levée des réserves en cours de saisie
+  donnees.levees = donnees.levees || [];               // les visites validées par le client
   return { fichier: fichier, donnees: donnees };
 }
 function ecrireChantier_(reference, dossier, lu) {
@@ -1064,7 +1077,11 @@ function ecrireChantier_(reference, dossier, lu) {
     fichierId: lu.fichier.getId(),
     reception: r ? { etat: r.signee ? "signee" : "brouillon", date: r.date, delai: r.delai || "",
                      reserves: r.reserves.filter(x => x.texte || x.fichiers.length).length,
-                     pv: r.pv || "", pvId: r.pvId || "", signeLe: r.signee ? r.signee.date : "" } : null
+                     restantes: r.signee ? r.reserves.filter(x => x.etat !== "levee").length : null,
+                     pv: r.pv || "", pvId: r.pvId || "", signeLe: r.signee ? r.signee.date : "" } : null,
+    levees: lu.donnees.levees.map(v => ({ id: v.id, date: v.date, levees: v.reserves.filter(x => x.accord).length, refus: v.reserves.filter(x => !x.accord).length,
+                                          pv: v.pv || "", pvId: v.pvId || "" })),
+    levee: lu.donnees.levee ? "brouillon" : ""
   }));
 }
 function modifierChantier_(reference, dossier, changer) {   // lire, changer, écrire, sous verrou ; changer renvoie false : rien n'est écrit
@@ -1078,12 +1095,13 @@ function modifierChantier_(reference, dossier, changer) {   // lire, changer, é
     verrou.releaseLock();
   }
 }
-function chantierPublic_(reference) {                 // ce que « Mon projet » montre au client : la réception signée
+function chantierPublic_(reference) {                 // ce que « Mon projet » montre au client : la réception signée, les levées de réserves
   const c = lireJson_(PropertiesService.getScriptProperties().getProperty("chantier:" + reference));
   if (!c || !c.reception || c.reception.etat !== "signee") return null;
-  const r = c.reception;
-  return { reception: { date: r.date, reserves: r.reserves, delai: r.delai, signeLe: r.signeLe, pvId: r.pv === "attente" ? "" : r.pvId,
-                        pv: r.pv === "attente" || r.pv === "en cours" ? "attente" : "" } };
+  const r = c.reception, attente = x => x === "attente" || x === "en cours";
+  return { reception: { date: r.date, reserves: r.reserves, delai: r.delai, signeLe: r.signeLe, restantes: r.restantes == null ? r.reserves : r.restantes,
+                        pvId: attente(r.pv) ? "" : r.pvId, pv: attente(r.pv) ? "attente" : "" },
+           levees: (c.levees || []).map(v => ({ date: v.date, levees: v.levees, refus: v.refus, pvId: attente(v.pv) ? "" : v.pvId, pv: attente(v.pv) ? "attente" : "" })) };
 }
 function sousDossier_(parent, nom) {
   const trouves = parent.getFoldersByName(nom);
@@ -1099,7 +1117,7 @@ function envoiFichierChantier_(reference, dossier, d) {
   if (!octets.length || octets.length > 15 * 1024 * 1024) return { ok: false, erreur: "Fichier vide ou trop lourd (15 Mo au plus)." };
   const maintenant = new Date(), chantier = sousDossier_(dossier, "Chantier");
   const extension = photo ? (type === "image/png" ? ".png" : ".jpg") : ".pdf";
-  const nom = "Réception " + Utilities.formatDate(maintenant, "Europe/Paris", "yyyy-MM-dd HH'h'mm ss") + " - " +
+  const nom = (d.etape === "levee" ? "Levée " : "Réception ") + Utilities.formatDate(maintenant, "Europe/Paris", "yyyy-MM-dd HH'h'mm ss") + " - " +
               (propre_(texte_(d.nom, 80)).replace(/\.[A-Za-z0-9]{2,5}$/, "") || (photo ? "photo" : "document")) + extension;
   const f = chantier.createFile(Utilities.newBlob(octets, type, nom));
   let vignette = null;
@@ -1195,32 +1213,37 @@ function codeReception_(reference, dem, dossier) {
   });
   return { ok: true, email: dem.email };
 }
-function signerReception_(reference, dem, dossier, d) {
-  const cache = CacheService.getScriptCache(), cle = "code-pv:" + reference;
-  const attendu = lireJson_(cache.get(cle));
-  if (!attendu || attendu.expire < Date.now()) return { ok: false, nouveauCode: true, erreur: "Ce code n'est plus valable : demandez-en un nouveau." };
-  if (String(d.code || "").replace(/\D/g, "") !== attendu.code) {
+function controlerCode_(cle, code) {                  // le code à 6 chiffres envoyé par e-mail : 15 minutes, 5 essais
+  const cache = CacheService.getScriptCache(), attendu = lireJson_(cache.get(cle));
+  if (!attendu || attendu.expire < Date.now()) return { refus: { ok: false, nouveauCode: true, erreur: "Ce code n'est plus valable : demandez-en un nouveau." } };
+  if (String(code || "").replace(/\D/g, "") !== attendu.code) {
     attendu.essais++;
-    if (attendu.essais >= 5) { cache.remove(cle); return { ok: false, nouveauCode: true, erreur: "Code incorrect 5 fois : demandez un nouveau code." }; }
+    if (attendu.essais >= 5) { cache.remove(cle); return { refus: { ok: false, nouveauCode: true, erreur: "Code incorrect 5 fois : demandez un nouveau code." } }; }
     cache.put(cle, JSON.stringify(attendu), Math.max(1, Math.round((attendu.expire - Date.now()) / 1000)));
-    return { ok: false, erreur: "Code incorrect : vérifiez-le dans l'e-mail reçu (encore " + (5 - attendu.essais) + " essai" + (attendu.essais < 4 ? "s" : "") + ")." };
+    return { refus: { ok: false, erreur: "Code incorrect : vérifiez-le dans l'e-mail reçu (encore " + (5 - attendu.essais) + " essai" + (attendu.essais < 4 ? "s" : "") + ")." } };
   }
-  const nom = texte_(d.nom, 120).replace(/\s+/g, " ");
+  return { attendu: attendu };
+}
+function signerReception_(reference, dem, dossier, d) {
+  const cle = "code-pv:" + reference, k = controlerCode_(cle, d.code);
+  if (k.refus) return k.refus;
+  const attendu = k.attendu, nom = texte_(d.nom, 120).replace(/\s+/g, " ");
   if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Le client doit cocher la déclaration et indiquer ses nom et prénom." };
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
-  let r;
+  let c;
   try {
-    const lu = lireChantier_(reference, dossier), c = lu.donnees;
+    const lu = lireChantier_(reference, dossier);
+    c = lu.donnees;
     if (c.reception && c.reception.signee) return { ok: true, reception: c.reception };
     const p = receptionASigner_(reference, dem, c);
     if (p.erreur) return { ok: false, erreur: p.erreur };
     if (p.empreinte !== attendu.empreinte) {
-      cache.remove(cle);
+      CacheService.getScriptCache().remove(cle);
       return { ok: false, nouveauCode: true, erreur: "La réception a été modifiée après l'envoi du code : demandez un nouveau code." };
     }
-    cache.remove(cle);
-    r = c.reception;
+    CacheService.getScriptCache().remove(cle);
+    const r = c.reception;
     r.reserves = p.reserves;                          // figées et numérotées
     r.signee = { id: Utilities.getUuid(), date: new Date().toISOString(), nom: nom, email: dem.email, tel: dem.tel,
                  codeEnvoye: attendu.envoye, empreinte: p.empreinte, texte: p.texte, navigateur: texte_(d.navigateur, 300) };
@@ -1230,53 +1253,191 @@ function signerReception_(reference, dem, dossier, d) {
   } finally {
     verrou.releaseLock();
   }
-  const n = r.reserves.length;
-  majTableau_(reference, n ? "Réception avec réserves" : "Terminé", s => s !== "Sans suite",
-              "Réception le " + Utilities.formatDate(new Date(r.date + "T12:00:00Z"), "UTC", "dd/MM/yyyy") + " · " +
-              (n ? n + " réserve" + (n > 1 ? "s" : "") + " à lever avant le " + Utilities.formatDate(new Date(r.delai + "T12:00:00Z"), "UTC", "dd/MM/yyyy") : "sans réserves") +
-              " · procès-verbal en préparation", dossier.getUrl(), "Réception");
+  majTableau_(reference, c.reception.reserves.length ? "Réception avec réserves" : "Terminé", s => s !== "Sans suite",
+              texteReception_(c, "procès-verbal en préparation"), dossier.getUrl(), "Réception");
   programmerDocuments_();
   console.log("Réception signée (" + reference + ")");
-  return { ok: true, reception: r };
+  return { ok: true, reception: c.reception };
+}
+function texteReception_(c, fin) {                    // la colonne « Réception » du tableau
+  const r = c.reception, n = r.reserves.length, levees = r.reserves.filter(x => x.etat === "levee").length, reste = n - levees;
+  const jour = iso => Utilities.formatDate(new Date(iso + "T12:00:00Z"), "UTC", "dd/MM/yyyy"), s = k => k > 1 ? "s" : "";
+  const derniere = (c.levees || []).length ? c.levees[c.levees.length - 1] : null;
+  let t = "Réception le " + jour(r.date) + " · ";
+  if (!n) t += "sans réserves";
+  else if (!levees) t += n + " réserve" + s(n) + " à lever avant le " + jour(r.delai);
+  else if (!reste) t += (n > 1 ? "les " + n + " réserves sont levées" : "la réserve est levée") + " (visite du " + jour(derniere.date) + ")";
+  else t += n + " réserves : " + levees + " levée" + s(levees) + (derniere ? " (visite du " + jour(derniere.date) + ")" : "") + ", " + reste + " à lever avant le " + jour(r.delai);
+  return t + (fin ? " · " + fin : "");
 }
 
-/* --- le procès-verbal en PDF, établi par la tâche preparerDocuments --- */
+/* --- la levée des réserves : la visite (brouillon), le code, la validation par le client ---
+   Sur une réception signée, l'entreprise marque les réserves reprises (travaux réalisés, photos après travaux).
+   Le client les vérifie avec elle et, pour chacune, valide la levée ou non (avec sa remarque) ; il confirme avec un code
+   reçu par e-mail. Chaque visite donne un procès-verbal de levée des réserves ; une réserve non validée reste ouverte. */
+function jourIso_(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || "")) ? String(x) : ""; }
+function nettoyerLevee_(l, c) {
+  l = l || {};
+  const src = l.reserves && typeof l.reserves === "object" && !Array.isArray(l.reserves) ? l.reserves : {}, reserves = {};
+  c.reception.reserves.filter(x => x.etat !== "levee").forEach(x => {
+    const y = src[x.id];
+    if (!y || typeof y !== "object") return;
+    reserves[x.id] = { commentaire: texte_(y.commentaire, 2000),
+                       fichiers: (Array.isArray(y.fichiers) ? y.fichiers : []).map(String).filter(id => c.fichiers[id]).slice(0, MAX_FICHIERS_RESERVE) };
+  });
+  return { date: jourIso_(l.date) || Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"),
+           representant: texte_(l.representant, 80).replace(/\s+/g, " "), reserves: reserves, modifie: new Date().toISOString() };
+}
+function enregistrerLevee_(reference, dossier, brouillon) {
+  let refus = "";
+  const c = modifierChantier_(reference, dossier, c => {
+    if (!c.reception || !c.reception.signee) { refus = "La réception des travaux n'est pas encore signée."; return false; }
+    if (!c.reception.reserves.some(x => x.etat !== "levee")) { refus = "Toutes les réserves sont déjà levées."; return false; }
+    c.levee = nettoyerLevee_(brouillon, c);
+  });
+  return refus ? { ok: false, erreur: refus } : { ok: true, modifie: c.levee.modifie };
+}
+function leveeASigner_(reference, dem, c, choix) {    // le contenu validé : un texte, et son empreinte SHA-256
+  const r = c.reception, l = c.levee;
+  if (!r || !r.signee) return { erreur: "La réception des travaux n'est pas encore signée." };
+  if (!l) return { erreur: "Enregistrez d'abord la levée des réserves." };
+  const proposees = r.reserves.filter(x => x.etat !== "levee" && l.reserves[x.id]);
+  if (!proposees.length) return { erreur: "Marquez au moins une réserve comme levée." };
+  const vide = proposees.find(x => l.reserves[x.id].commentaire.length < 3);
+  if (vide) return { erreur: "Indiquez les travaux réalisés pour la réserve n° " + vide.n + "." };
+  if (!l.representant) return { erreur: "Indiquez qui représente l'entreprise." };
+  if (l.date < r.date) return { erreur: "La visite de levée ne peut pas avoir lieu avant la réception." };
+  choix = choix && typeof choix === "object" ? choix : {};
+  const sansChoix = proposees.find(x => !choix[x.id] || typeof choix[x.id].accord !== "boolean");
+  if (sansChoix) return { erreur: "Le client indique, pour chaque réserve, s'il valide sa levée (réserve n° " + sansChoix.n + ")." };
+  const reserves = proposees.map(x => ({
+    id: x.id, n: x.n, piece: x.piece, texte: x.texte, fichiersReception: x.fichiers.slice(), commentaire: l.reserves[x.id].commentaire,
+    fichiers: l.reserves[x.id].fichiers.slice(), accord: choix[x.id].accord, remarque: choix[x.id].accord ? "" : texte_(choix[x.id].remarque, 500)
+  }));
+  const sans = reserves.find(x => !x.accord && x.remarque.length < 3);
+  if (sans) return { erreur: "Le client indique pourquoi il ne valide pas la levée de la réserve n° " + sans.n + "." };
+  const lignes = ["PROCÈS-VERBAL DE LEVÉE DES RÉSERVES", "Demande : " + reference,
+    "Entreprise : " + IDENTITE + ", représentée par " + l.representant,
+    "Maître de l'ouvrage : " + dem.nom + " · " + dem.email + (dem.tel ? " · " + dem.tel : ""),
+    "Adresse du chantier : " + r.adresse,
+    "Réception des travaux du " + jourLong_(r.date) + ", procès-verbal signé le " + quand_(new Date(r.signee.date)),
+    "Visite de levée des réserves du " + jourLong_(l.date)];
+  reserves.forEach(x => {
+    lignes.push("Réserve n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte);
+    lignes.push("  Travaux réalisés : " + x.commentaire);
+    x.fichiers.forEach(id => lignes.push("  " + c.fichiers[id].nom + " (SHA-256 " + c.fichiers[id].empreinte + ")"));
+    lignes.push("  " + (x.accord ? "Levée validée par le maître de l'ouvrage" : "Levée non validée par le maître de l'ouvrage : " + x.remarque));
+  });
+  const texte = lignes.join("\n");
+  return { reserves: reserves, texte: texte, empreinte: hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texte, Utilities.Charset.UTF_8)) };
+}
+function codeLevee_(reference, dem, dossier, choix) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dem.email)) return { ok: false, erreur: "La demande n'a pas d'adresse e-mail valable : le client ne peut pas recevoir de code." };
+  const c = lireChantier_(reference, dossier).donnees;
+  const p = leveeASigner_(reference, dem, c, choix);
+  if (p.erreur) return { ok: false, erreur: p.erreur };
+  if (dejaTrop_("codes-pvl:" + reference, 5) || dejaTrop_("codes", 100)) return { ok: false, erreur: "Trop de codes demandés : réessayez dans une heure." };
+  const code = nouveauCode_(), n = p.reserves.length, oui = p.reserves.filter(x => x.accord).length, gardes = {};
+  p.reserves.forEach(x => { gardes[x.id] = { accord: x.accord, remarque: x.remarque }; });
+  CacheService.getScriptCache().put("code-levee:" + reference, JSON.stringify({ code: code, empreinte: p.empreinte, choix: gardes, essais: 0,
+    envoye: new Date().toISOString(), expire: Date.now() + 15 * 60000 }), 15 * 60);
+  MailApp.sendEmail({
+    to: dem.email, replyTo: DESTINATAIRE, name: NOM,
+    subject: NOM + " · votre code pour valider la levée des réserves (demande " + reference + ")",
+    body: ["Bonjour " + dem.nom + ",", "",
+           "Votre code pour valider la levée des réserves de vos travaux (" + (oui === n ? (n > 1 ? "les " + n + " réserves présentées" : "la réserve présentée") + " : levée validée"
+             : oui + " levée" + (oui > 1 ? "s" : "") + " validée" + (oui > 1 ? "s" : "") + " sur " + n + " réserves présentées") + ") : " + code.slice(0, 3) + " " + code.slice(3),
+           "Il est valable 15 minutes. Saisissez-le vous-même : ne le communiquez à personne, ni par téléphone ni par message.", "",
+           "Si vous n'êtes pas en train de vérifier vos travaux avec " + NOM + ", ignorez cet e-mail : rien n'est validé sans ce code.", "",
+           NOM + " · " + TELEPHONE].join("\n")
+  });
+  return { ok: true, email: dem.email };
+}
+function signerLevee_(reference, dem, dossier, d) {
+  const cle = "code-levee:" + reference, k = controlerCode_(cle, d.code);
+  if (k.refus) return k.refus;
+  const attendu = k.attendu, nom = texte_(d.nom, 120).replace(/\s+/g, " ");
+  if (d.accord !== true || nom.length < 2) return { ok: false, erreur: "Le client doit cocher la déclaration et indiquer ses nom et prénom." };
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  let c, v;
+  try {
+    const lu = lireChantier_(reference, dossier);
+    c = lu.donnees;
+    const p = leveeASigner_(reference, dem, c, attendu.choix);
+    if (p.erreur) return { ok: false, erreur: p.erreur };
+    if (p.empreinte !== attendu.empreinte) {
+      CacheService.getScriptCache().remove(cle);
+      return { ok: false, nouveauCode: true, erreur: "La levée des réserves a été modifiée après l'envoi du code : demandez un nouveau code." };
+    }
+    CacheService.getScriptCache().remove(cle);
+    v = { id: Utilities.getUuid(), n: c.levees.length + 1, date: c.levee.date, representant: c.levee.representant, reserves: p.reserves, pv: "attente",
+          signee: { id: Utilities.getUuid(), date: new Date().toISOString(), nom: nom, email: dem.email, tel: dem.tel, codeEnvoye: attendu.envoye,
+                    empreinte: p.empreinte, texte: p.texte, navigateur: texte_(d.navigateur, 300) } };
+    p.reserves.forEach(x => {
+      const y = c.reception.reserves.find(z => z.id === x.id);
+      if (x.accord) { y.etat = "levee"; y.levee = { visite: v.id, date: v.date }; delete y.refus; }
+      else y.refus = { visite: v.id, date: v.date, remarque: x.remarque };
+    });
+    c.levees.push(v);
+    c.levee = null;
+    ecrireChantier_(reference, dossier, lu);
+    PropertiesService.getScriptProperties().setProperty("pvl:" + reference + ":" + v.id, JSON.stringify({ etat: "attente", essais: 0 }));
+  } finally {
+    verrou.releaseLock();
+  }
+  const reste = c.reception.reserves.filter(x => x.etat !== "levee").length;
+  majTableau_(reference, reste ? "Réception avec réserves" : "Terminé", s => s !== "Sans suite", texteReception_(c, "PV de levée en préparation"), dossier.getUrl(), "Réception");
+  programmerDocuments_();
+  console.log("Levée des réserves validée (" + reference + ", visite " + v.n + ")");
+  return { ok: true, reception: c.reception, levees: c.levees };
+}
+
+/* --- les procès-verbaux en PDF (réception, levée des réserves), établis par la tâche preparerDocuments --- */
+const PV_GENRES = {
+  pv: { cible: c => c.reception, donnees: (reference, dem, c) => donneesPv_(reference, dem, c), pdf: (P, t) => pvPdf_(P, t), html: t => pvHtml_(t),
+        nom: reference => "PV de réception - " + reference + ".pdf", fin: "procès-verbal", envoyer: (a, b, d, t, f) => envoyerPv_(a, b, d, t, f),
+        description: t => "Procès-verbal de réception signé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu signé : " + t.empreinte },
+  pvl: { cible: (c, id) => c.levees.find(v => v.id === id), donnees: (reference, dem, c, v) => donneesLevee_(reference, dem, c, v),
+         pdf: (P, t) => pvLeveePdf_(P, t), html: t => pvLeveeHtml_(t), fin: "PV de levée", envoyer: (a, b, d, t, f) => envoyerPvLevee_(a, b, d, t, f),
+         nom: (reference, t) => "PV de levée des réserves - " + reference + " - visite " + t.visite.n + ".pdf",
+         description: t => "Procès-verbal de levée des réserves validé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu validé : " + t.empreinte }
+};
 async function pvEnAttente_() {
   const props = PropertiesService.getScriptProperties();
-  const cles = props.getKeys().filter(k => k.indexOf("pv:") === 0);
+  const cles = props.getKeys().filter(k => /^pvl?:/.test(k));
   let PDFLib = null, faits = 0;
   for (const cle of cles) {
     if (faits >= 3) break;                               // le reste à la prochaine fois
-    const reference = cle.slice(3), etat = reserverPv_(cle);
+    const morceaux = cle.split(":"), G = PV_GENRES[morceaux[0]], reference = morceaux[1], visite = morceaux[2] || "";
+    if (!G) continue;
+    const etat = reserverPv_(cle);
     if (!etat) continue;
     faits++;
     try {
       const dem = demandeParReference_(reference), dossier = dem && dossierDemande_(reference, dem.dossier);
       if (!dossier) throw new Error("dossier de la demande introuvable");
-      const c = lireChantier_(reference, dossier).donnees;
-      if (!c.reception || !c.reception.signee) throw new Error("réception non signée");
-      const t = donneesPv_(reference, dem, c);
+      const c = lireChantier_(reference, dossier).donnees, cible = G.cible(c, visite);
+      if (!cible || !cible.signee) throw new Error("procès-verbal non signé");
+      const t = G.donnees(reference, dem, c, cible);
       let octets = null, raison = "";
       try {
         PDFLib = PDFLib || chargerPdfLib_();
-        octets = await pvPdf_(PDFLib, t);
+        octets = await G.pdf(PDFLib, t);
       } catch (err) {
         raison = String(err && err.message || err);
         console.error("Procès-verbal " + reference + " : " + raison);
         if (etat.essais < 2 && /pdf-lib indisponible/.test(raison)) { props.setProperty(cle, JSON.stringify({ etat: "attente", essais: etat.essais })); continue; }
       }
-      const nom = "PV de réception - " + reference + ".pdf";
+      const nom = G.nom(reference, t);
       const blob = octets ? Utilities.newBlob(Array.from(new Int8Array(octets.buffer, octets.byteOffset, octets.byteLength)), MimeType.PDF, nom)
-                          : pdf_(nom, pvHtml_(t));        // sans pdf-lib : le même procès-verbal, sans les photos
+                          : pdf_(nom, G.html(t));        // sans pdf-lib : le même procès-verbal, sans les photos
       const fichier = dossier.createFile(blob);
-      fichier.setDescription("Procès-verbal de réception signé le " + t.signature.quand + " par " + t.signature.nom + ". Empreinte SHA-256 du contenu signé : " + t.empreinte);
-      modifierChantier_(reference, dossier, x => { x.reception.pvId = fichier.getId(); x.reception.pv = octets ? "fait" : "sans photos"; });
+      fichier.setDescription(G.description(t));
+      const apres = modifierChantier_(reference, dossier, x => { const y = G.cible(x, visite); y.pvId = fichier.getId(); y.pv = octets ? "fait" : "sans photos"; });
       props.setProperty(cle, JSON.stringify({ etat: "fait", essais: etat.essais }));
-      const n = t.reserves.length;
-      majTableau_(reference, n ? "Réception avec réserves" : "Terminé", () => false,
-                  "Réception le " + t.date + " · " + (n ? n + " réserve" + (n > 1 ? "s" : "") + " à lever avant le " + t.delai : "sans réserves") + " · procès-verbal",
-                  fichier.getUrl(), "Réception");
-      envoyerPv_(reference, dem, dossier, t, fichier);
+      majTableau_(reference, "", () => false, texteReception_(apres, G.fin), fichier.getUrl(), "Réception");
+      G.envoyer(reference, dem, dossier, t, fichier);
     } catch (err) {
       console.error("Procès-verbal " + reference + " : " + err);
       props.setProperty(cle, JSON.stringify({ etat: etat.essais >= 4 ? "echec" : "attente", essais: etat.essais, erreur: String(err).slice(0, 300) }));
@@ -1296,27 +1457,46 @@ function reserverPv_(cle) {                           // un procès-verbal à é
     verrou.releaseLock();
   }
 }
-function donneesPv_(reference, dem, c) {              // tout ce qu'il faut pour écrire le procès-verbal
-  const r = c.reception, s = r.signee, a = lireAcceptation_(reference);
-  const jour = iso => Utilities.formatDate(new Date(iso + "T12:00:00Z"), "UTC", "dd/MM/yyyy");
+function jourCourt_(iso) { return iso ? Utilities.formatDate(new Date(iso + "T12:00:00Z"), "UTC", "dd/MM/yyyy") : ""; }
+function donneesCommunes_(reference, dem, c) {        // ce que les procès-verbaux ont en commun : les parties, le devis, les garanties
+  const r = c.reception, a = lireAcceptation_(reference);
   const ans = k => { const x = r.date.split("-").map(Number); return Utilities.formatDate(new Date(Date.UTC(x[0] + k, x[1] - 1, x[2], 12)), "UTC", "dd/MM/yyyy"); };
   return {
     reference: reference, entreprise: IDENTITE, site: SITE.replace(/^https:\/\//, "").replace(/\/$/, ""), contact: DESTINATAIRE + " · " + TELEPHONE,
-    representant: r.representant, client: { nom: dem.nom, email: dem.email, tel: dem.tel || (a && a.tel) || "", adresse: (a && !a.retracte && a.adresse) || "" },
+    client: { nom: dem.nom, email: dem.email, tel: dem.tel || (a && a.tel) || "", adresse: (a && !a.retracte && a.adresse) || "" },
     adresse: r.adresse, devis: a && !a.retracte ? a.devisNom + ", accepté le " + quand_(new Date(a.date)) : "",
-    date: jour(r.date), dateLong: jourLong_(r.date), delai: r.delai ? jour(r.delai) : "", delaiLong: r.delai ? jourLong_(r.delai) : "",
-    reserves: r.reserves.map(x => ({
-      n: x.n, piece: x.piece, texte: x.texte,
-      photos: x.fichiers.filter(id => c.fichiers[id].type === "photo").map(id => {
-        const f = trouver_(() => DriveApp.getFileById(c.fichiers[id].vignette || id));
-        return { nom: c.fichiers[id].nom, octets: f ? new Uint8Array(f.getBlob().getBytes()) : null, type: f ? f.getMimeType() : "" };
-      }),
-      documents: x.fichiers.filter(id => c.fichiers[id].type !== "photo").map(id => c.fichiers[id].nom)
-    })),
-    garanties: { parfait: ans(1), biennale: ans(2), decennale: ans(10) }, assurance: ASSURANCE_DECENNALE,
-    signature: { nom: s.nom, email: s.email, quand: quand_(new Date(s.date)), code: quand_(new Date(s.codeEnvoye)) },
-    empreinte: s.empreinte, id: s.id
+    garanties: { parfait: ans(1), biennale: ans(2), decennale: ans(10) }, assurance: ASSURANCE_DECENNALE
   };
+}
+function photosPv_(c, ids) {                          // les vignettes des photos, pour le PDF
+  return ids.filter(id => c.fichiers[id] && c.fichiers[id].type === "photo").map(id => {
+    const f = trouver_(() => DriveApp.getFileById(c.fichiers[id].vignette || id));
+    return { nom: c.fichiers[id].nom, octets: f ? new Uint8Array(f.getBlob().getBytes()) : null, type: f ? f.getMimeType() : "" };
+  });
+}
+function documentsPv_(c, ids) { return ids.filter(id => c.fichiers[id] && c.fichiers[id].type !== "photo").map(id => c.fichiers[id].nom); }
+function signaturePv_(s) { return { nom: s.nom, email: s.email, quand: quand_(new Date(s.date)), code: quand_(new Date(s.codeEnvoye)) }; }
+function donneesPv_(reference, dem, c) {              // tout ce qu'il faut pour écrire le procès-verbal de réception
+  const r = c.reception;
+  return Object.assign(donneesCommunes_(reference, dem, c), {
+    representant: r.representant, date: jourCourt_(r.date), dateLong: jourLong_(r.date), delai: jourCourt_(r.delai), delaiLong: r.delai ? jourLong_(r.delai) : "",
+    reserves: r.reserves.map(x => ({ n: x.n, piece: x.piece, texte: x.texte, photos: photosPv_(c, x.fichiers), documents: documentsPv_(c, x.fichiers) })),
+    signature: signaturePv_(r.signee), empreinte: r.signee.empreinte, id: r.signee.id
+  });
+}
+function donneesLevee_(reference, dem, c, v) {        // tout ce qu'il faut pour écrire le procès-verbal de levée des réserves
+  const r = c.reception, levees = {};
+  c.levees.filter(w => w.n <= v.n).forEach(w => w.reserves.forEach(x => { if (x.accord) levees[x.id] = true; }));   // l'état après cette visite
+  return Object.assign(donneesCommunes_(reference, dem, c), {
+    representant: v.representant,
+    reception: { date: jourCourt_(r.date), dateLong: jourLong_(r.date), signeLe: quand_(new Date(r.signee.date)), total: r.reserves.length,
+                 delai: jourCourt_(r.delai), delaiLong: r.delai ? jourLong_(r.delai) : "" },
+    visite: { n: v.n, date: jourCourt_(v.date), dateLong: jourLong_(v.date) },
+    reserves: v.reserves.map(x => ({ n: x.n, piece: x.piece, texte: x.texte, commentaire: x.commentaire, accord: x.accord, remarque: x.remarque,
+                                     avant: photosPv_(c, x.fichiersReception), apres: photosPv_(c, x.fichiers), documents: documentsPv_(c, x.fichiers) })),
+    restantes: r.reserves.filter(x => !levees[x.id]).map(x => ({ n: x.n, piece: x.piece, texte: x.texte })),
+    signature: signaturePv_(v.signee), empreinte: v.signee.empreinte, id: v.signee.id
+  });
 }
 function envoyerPv_(reference, dem, dossier, t, fichier) {
   const n = t.reserves.length, pieces = [fichier.getBlob()];
@@ -1337,7 +1517,35 @@ function envoyerPv_(reference, dem, dossier, t, fichier) {
     body: [t.signature.nom + " a signé le procès-verbal de réception le " + t.signature.quand + " (demande " + reference + "), " +
            (n ? "avec " + n + " réserve" + (n > 1 ? "s" : "") + ", à lever au plus tard le " + t.delaiLong + "." : "sans réserves."), "",
            t.reserves.map(x => "Réserve n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + x.texte).join("\n"), "",
-           "Le procès-verbal est joint, et rangé dans le dossier de la demande, avec les photos (dossier « Chantier ») :", dossier.getUrl()].join("\n")
+           "Le procès-verbal est joint, et rangé dans le dossier de la demande, avec les photos (dossier « Chantier ») :", dossier.getUrl(), "",
+           "Espace chantier, pour la levée des réserves : " + SITE + "chantier.html#" + reference].join("\n")
+  });
+}
+function envoyerPvLevee_(reference, dem, dossier, t, fichier) {
+  const pieces = [fichier.getBlob()], oui = t.reserves.filter(x => x.accord), non = t.reserves.filter(x => !x.accord), reste = t.restantes.length;
+  const numeros = l => l.map(x => "n° " + x.n + (x.piece ? " (" + x.piece + ")" : "")).join(", ");
+  envoyer_({
+    to: dem.email, replyTo: DESTINATAIRE, name: NOM, attachments: pieces,
+    subject: NOM + " · procès-verbal de levée des réserves (demande " + reference + ")",
+    body: ["Bonjour " + dem.nom + ",", "",
+           "Vous avez validé le " + t.signature.quand + " la levée des réserves de vos travaux (visite du " + t.visite.dateLong + ").",
+           oui.length ? "Réserve" + (oui.length > 1 ? "s" : "") + " levée" + (oui.length > 1 ? "s" : "") + " : " + numeros(oui) + "." : null,
+           non.length ? "Levée non validée : " + non.map(x => "n° " + x.n + " (votre remarque : " + x.remarque + ")").join(" ; ") + ". Nous revenons vers vous pour la reprendre." : null,
+           reste ? "Il reste " + reste + " réserve" + (reste > 1 ? "s" : "") + " à lever : nous vous recontactons pour une nouvelle visite."
+                 : "Toutes les réserves notées à la réception sont maintenant levées : vos travaux sont terminés. Merci de votre confiance !", "",
+           "Le procès-verbal de levée des réserves est joint ; il reste aussi sur notre site, rubrique « Mon projet » :", SITE + "?ref=" + reference + "#contact", "",
+           "Vos garanties courent depuis la réception du " + t.reception.dateLong + " : parfait achèvement jusqu'au " + t.garanties.parfait +
+           ", bon fonctionnement jusqu'au " + t.garanties.biennale + ", décennale jusqu'au " + t.garanties.decennale + ".", "",
+           "Pour toute question, répondez simplement à cet e-mail, ou appelez-nous au " + TELEPHONE + ".", "", "À bientôt,", NOM].filter(l => l !== null).join("\n")
+  });
+  envoyer_({
+    to: DESTINATAIRE, replyTo: dem.email, name: NOM + " · site", attachments: pieces,
+    subject: reference + " · Levée des réserves validée par " + t.signature.nom + " · " + oui.length + " levée" + (oui.length > 1 ? "s" : "") +
+             (non.length ? ", " + non.length + " non validée" + (non.length > 1 ? "s" : "") : "") + (reste ? " · " + reste + " restante" + (reste > 1 ? "s" : "") : " · terminé"),
+    body: [t.signature.nom + " a validé le " + t.signature.quand + " la levée des réserves (visite n° " + t.visite.n + " du " + t.visite.dateLong + ", demande " + reference + ").", "",
+           t.reserves.map(x => "Réserve n° " + x.n + (x.piece ? " · " + x.piece : "") + " : " + (x.accord ? "levée validée" : "NON validée : " + x.remarque)).join("\n"), "",
+           reste ? "Restent à lever (avant le " + t.reception.delaiLong + ") : " + numeros(t.restantes) + "." : "Toutes les réserves sont levées : le statut passe à « Terminé ».", "",
+           "Le procès-verbal est joint, et rangé dans le dossier de la demande :", dossier.getUrl()].join("\n")
   });
 }
 function pvHtml_(t) {                                 // le procès-verbal sans pdf-lib : le même texte, les photos nommées
@@ -1353,161 +1561,255 @@ function pvHtml_(t) {                                 // le procès-verbal sans 
   ].concat(t.reserves.map(x => ["Réserve n° " + x.n + (x.piece ? " · " + x.piece : ""), x.texte +
     (x.photos.length ? "\nPhotos : " + x.photos.map(p => p.nom).join(", ") : "") + (x.documents.length ? "\nDocuments : " + x.documents.join(", ") : "")]))
    .concat(n ? [["Levée des réserves", "Au plus tard le " + t.delaiLong + ", délai fixé d'un commun accord ; la levée sera constatée par écrit."]] : [])
-   .concat([
+   .concat(lignesFinPv_(t, "Signé électroniquement")), "Procès-verbal établi par l'espace chantier du site de " + NOM + " et envoyé par e-mail au maître de l'ouvrage et à " + NOM + ".");
+}
+function pvLeveeHtml_(t) {                            // le procès-verbal de levée sans pdf-lib : le même texte, les photos nommées
+  const reste = t.restantes.length;
+  return pageHtml_("Procès-verbal de levée des réserves" + (reste ? "" : " : toutes les réserves sont levées"), [
+    ["Demande", t.reference + " · visite n° " + t.visite.n],
+    ["Entreprise", t.entreprise + "\nreprésentée par " + t.representant],
+    ["Maître de l'ouvrage", [t.client.nom, t.client.adresse, t.client.email, t.client.tel].filter(Boolean).join("\n")],
+    ["Adresse du chantier", t.adresse],
+    ["Réception", "Le " + t.reception.dateLong + ", avec " + t.reception.total + " réserve" + (t.reception.total > 1 ? "s" : "") + " (procès-verbal signé le " + t.reception.signeLe + ")"],
+    ["Visite", "Le " + t.visite.dateLong + ", l'entreprise et le maître de l'ouvrage ont vérifié ensemble les travaux de reprise des réserves ci-dessous."]
+  ].concat(t.reserves.map(x => ["Réserve n° " + x.n + (x.piece ? " · " + x.piece : ""), x.texte + "\nTravaux réalisés : " + x.commentaire +
+    (x.apres.length ? "\nPhotos après travaux : " + x.apres.map(p => p.nom).join(", ") : "") + (x.documents.length ? "\nDocuments : " + x.documents.join(", ") : "") +
+    "\n" + (x.accord ? "LEVÉE VALIDÉE par le maître de l'ouvrage" : "LEVÉE NON VALIDÉE : " + x.remarque)]))
+   .concat([["Bilan", reste ? "Restent à lever : " + t.restantes.map(x => "n° " + x.n + (x.piece ? " (" + x.piece + ")" : "")).join(", ") + ", au plus tard le " + t.reception.delaiLong + "."
+                            : "Toutes les réserves notées à la réception sont levées."]])
+   .concat(lignesFinPv_(t, "Validé électroniquement")), "Procès-verbal établi par l'espace chantier du site de " + NOM + " et envoyé par e-mail au maître de l'ouvrage et à " + NOM + ".");
+}
+function lignesFinPv_(t, signe) {                     // garanties, signatures, empreinte (versions HTML)
+  return [
     ["Garanties", "Parfait achèvement jusqu'au " + t.garanties.parfait + ", bon fonctionnement jusqu'au " + t.garanties.biennale + ", décennale jusqu'au " +
-                  t.garanties.decennale + " (articles 1792 à 1792-6 du Code civil)." + (t.assurance ? "\nAssurance décennale : " + t.assurance : "")],
+                  t.garanties.decennale + " (articles 1792 à 1792-6 du Code civil, à compter de la réception)." + (t.assurance ? "\nAssurance décennale : " + t.assurance : "")],
     ["Signature de l'entreprise", t.representant + ", pour " + NOM + ", le " + t.signature.quand],
-    ["Signature du maître de l'ouvrage", t.signature.nom + ", signé électroniquement le " + t.signature.quand + "\nadresse e-mail " + t.signature.email +
+    ["Signature du maître de l'ouvrage", t.signature.nom + ", " + signe.toLowerCase() + " le " + t.signature.quand + "\nadresse e-mail " + t.signature.email +
                                          " vérifiée par un code à usage unique envoyé le " + t.signature.code],
     ["Empreinte SHA-256 du contenu signé", t.empreinte, "m"], ["Identifiant", t.id, "m"]
-  ]), "Procès-verbal établi par l'espace chantier du site de " + NOM + " et envoyé par e-mail au maître de l'ouvrage et à " + NOM + ".");
+  ];
 }
-// Le procès-verbal de réception en PDF : seulement pdf-lib et du JavaScript, rien de propre à Google.
-async function pvPdf_(PDFLib, t) {
+
+/* --- la mise en page des procès-verbaux en PDF : seulement pdf-lib et du JavaScript, rien de propre à Google --- */
+async function misePagePdf_(PDFLib) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const doc = await PDFDocument.create();
-  const police = await doc.embedFont(StandardFonts.Helvetica), gras = await doc.embedFont(StandardFonts.HelveticaBold);
-  const bleu = rgb(0.055, 0.114, 0.251), noir = rgb(0.1, 0.1, 0.12), gris = rgb(0.38, 0.4, 0.45), filet = rgb(0.85, 0.87, 0.91);
-  const vert = rgb(0.12, 0.56, 0.31), orange = rgb(0.75, 0.4, 0.02), fond = rgb(0.95, 0.96, 0.97);
-  const propre = s => String(s == null ? "" : s).replace(/[\u2028\u2029\r\t]+/g, " ")
+  const m = { doc: doc, police: await doc.embedFont(StandardFonts.Helvetica), gras: await doc.embedFont(StandardFonts.HelveticaBold),
+              bleu: rgb(0.055, 0.114, 0.251), noir: rgb(0.1, 0.1, 0.12), gris: rgb(0.38, 0.4, 0.45), filet: rgb(0.85, 0.87, 0.91),
+              vert: rgb(0.12, 0.56, 0.31), orange: rgb(0.75, 0.4, 0.02), fond: rgb(0.95, 0.96, 0.97), blanc: rgb(1, 1, 1),
+              L: 595.28, H: 841.89, G: 50, BAS: 62, page: null, y: 0 };
+  m.LARGEUR = m.L - 2 * m.G;
+  m.propre = s => String(s == null ? "" : s).replace(/[\u2028\u2029\r\t]+/g, " ")
     .replace(/[^\n\x20-\x7E\xA0-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, "?");      // ce que les polices standard savent écrire
-  const largeur = (s, f, z) => f.widthOfTextAtSize(s, z);
-  const couper = (s, f, z, max) => {
+  m.largeur = (s, f, z) => f.widthOfTextAtSize(s, z);
+  m.couper = (s, f, z, max) => {
     const lignes = [];
-    for (const para of propre(s).split("\n")) {
+    for (const para of m.propre(s).split("\n")) {
       let ligne = "";
       for (const mot of para.split(/ +/)) {
         const essai = ligne ? ligne + " " + mot : mot;
-        if (largeur(essai, f, z) <= max || !ligne) ligne = essai; else { lignes.push(ligne); ligne = mot; }
+        if (m.largeur(essai, f, z) <= max || !ligne) ligne = essai; else { lignes.push(ligne); ligne = mot; }
       }
       lignes.push(ligne);
     }
     return lignes;
   };
-  const L = 595.28, H = 841.89, G = 50, LARGEUR = L - 2 * G, BAS = 62;
-  let page, y;
-  const nouvellePage = () => { page = doc.addPage([L, H]); y = H - 54; };
-  const place = h => { if (y - h < BAS) nouvellePage(); };
-  const ecrire = (s, f, z, c, o) => {
+  m.nouvellePage = () => { m.page = doc.addPage([m.L, m.H]); m.y = m.H - 54; };
+  m.place = h => { if (m.y - h < m.BAS) m.nouvellePage(); };
+  m.ecrire = (s, f, z, c, o) => {
     o = o || {};
-    const x = G + (o.x || 0), max = o.max || LARGEUR - (o.x || 0), lignes = couper(s, f, z, max);
-    if (lignes.length <= 6) place(lignes.length * z * 1.42);   // un paragraphe court reste sur une seule page
+    const x = m.G + (o.x || 0), max = o.max || m.LARGEUR - (o.x || 0), lignes = m.couper(s, f, z, max);
+    if (lignes.length <= 6) m.place(lignes.length * z * 1.42);   // un paragraphe court reste sur une seule page
     for (const ligne of lignes) {
-      place(z * 1.42);
-      page.drawText(ligne, { x: x, y: y - z, size: z, font: f, color: c || noir });
-      y -= z * 1.42;
+      m.place(z * 1.42);
+      m.page.drawText(ligne, { x: x, y: m.y - z, size: z, font: f, color: c || m.noir });
+      m.y -= z * 1.42;
     }
   };
-  const titre = s => {
-    place(54);
-    y -= 12;
-    page.drawLine({ start: { x: G, y: y }, end: { x: L - G, y: y }, thickness: 0.8, color: filet });
-    y -= 9;
-    ecrire(s, gras, 12, bleu);
-    y -= 3;
+  m.titre = s => {
+    m.place(54);
+    m.y -= 12;
+    m.page.drawLine({ start: { x: m.G, y: m.y }, end: { x: m.L - m.G, y: m.y }, thickness: 0.8, color: m.filet });
+    m.y -= 9;
+    m.ecrire(s, m.gras, 12, m.bleu);
+    m.y -= 3;
   };
-  const rangee = (k, v) => {                            // une étiquette à gauche, son texte à droite
-    const lignes = couper(v, police, 10, LARGEUR - 130);
-    place(Math.min(lignes.length, 3) * 14.2);
-    page.drawText(propre(k), { x: G, y: y - 9.5, size: 9, font: gras, color: gris });
-    ecrire(v, police, 10, noir, { x: 130 });
-    y -= 3;
+  m.rangee = (k, v) => {                              // une étiquette à gauche, son texte à droite
+    const lignes = m.couper(v, m.police, 10, m.LARGEUR - 130);
+    m.place(Math.min(lignes.length, 3) * 14.2);
+    m.page.drawText(m.propre(k), { x: m.G, y: m.y - 9.5, size: 9, font: m.gras, color: m.gris });
+    m.ecrire(v, m.police, 10, m.noir, { x: 130 });
+    m.y -= 3;
   };
-  const n = t.reserves.length;
-
-  // en-tête
-  nouvellePage();
-  ecrire("PROCÈS-VERBAL DE RÉCEPTION DES TRAVAUX", gras, 17, bleu);
-  y -= 4;
-  const etiquette = n ? "AVEC " + n + " RÉSERVE" + (n > 1 ? "S" : "") : "SANS RÉSERVES", le = largeur(propre(etiquette), gras, 10) + 18;
-  page.drawRectangle({ x: G, y: y - 19, width: le, height: 19, color: n ? orange : vert });
-  page.drawText(propre(etiquette), { x: G + 9, y: y - 13.5, size: 10, font: gras, color: rgb(1, 1, 1) });
-  page.drawText(propre("Demande " + t.reference), { x: G + le + 12, y: y - 13.5, size: 10, font: police, color: gris });
-  y -= 30;
-  ecrire(t.entreprise, police, 8.5, gris);
-  ecrire(t.site + " · " + t.contact, police, 8.5, gris);
-
-  titre("Les parties");
-  rangee("Entreprise", t.entreprise.split(" · ")[0] + ", représentée par " + t.representant);
-  rangee("Maître de l'ouvrage", [t.client.nom, t.client.adresse, [t.client.email, t.client.tel].filter(Boolean).join(" · ")].filter(Boolean).join("\n"));
-  titre("Les travaux");
-  rangee("Adresse du chantier", t.adresse);
-  rangee("Devis", t.devis || "Celui de la demande " + t.reference);
-  titre("La réception");
-  ecrire("Après visite des travaux, le maître de l'ouvrage déclare les accepter " + (n ? "avec les réserves ci-dessous." : "sans réserves.") +
-         " La réception est prononcée le " + t.dateLong + ", contradictoirement (article 1792-6 du Code civil).", police, 10.5);
-
-  // les réserves, avec leurs photos
-  if (n) {
-    titre("Les réserves");
-    for (const r of t.reserves) {
-      place(48);
-      y -= 4;
-      ecrire("Réserve n° " + r.n + (r.piece ? " · " + r.piece : ""), gras, 10.5, noir);
-      ecrire(r.texte, police, 10, noir, { x: 12 });
-      const images = [];
-      for (const p of r.photos) {
-        if (!p.octets) continue;
-        try { images.push(/png/i.test(p.type) ? await doc.embedPng(p.octets) : await doc.embedJpg(p.octets)); } catch (e) { /* photo illisible : on passe */ }
-      }
-      const cote = (LARGEUR - 12 - 2 * 10) / 3, hautMax = cote * 0.75;
-      for (let i = 0; i < images.length; i += 3) {
-        const rang = images.slice(i, i + 3).map(im => { const k = Math.min(cote / im.width, hautMax / im.height); return { im: im, l: im.width * k, h: im.height * k }; });
-        const h = Math.max(...rang.map(x => x.h));
-        place(h + 8);
-        y -= 5;
-        rang.forEach((x, j) => {
-          const gx = G + 12 + j * (cote + 10);
-          page.drawRectangle({ x: gx, y: y - hautMax, width: cote, height: hautMax, color: fond });
-          page.drawImage(x.im, { x: gx + (cote - x.l) / 2, y: y - hautMax + (hautMax - x.h) / 2, width: x.l, height: x.h });
-        });
-        y -= hautMax + 3;
-      }
-      if (r.documents.length) ecrire("Document" + (r.documents.length > 1 ? "s" : "") + " joint" + (r.documents.length > 1 ? "s" : "") + " : " + r.documents.join(", "), police, 9, gris, { x: 12 });
-      y -= 4;
+  m.etiquette = (texte, couleur, apres) => {          // le bandeau de couleur sous le titre
+    const s = m.propre(texte), l = m.largeur(s, m.gras, 10) + 18;
+    m.page.drawRectangle({ x: m.G, y: m.y - 19, width: l, height: 19, color: couleur });
+    m.page.drawText(s, { x: m.G + 9, y: m.y - 13.5, size: 10, font: m.gras, color: m.blanc });
+    if (apres) m.page.drawText(m.propre(apres), { x: m.G + l + 12, y: m.y - 13.5, size: 10, font: m.police, color: m.gris });
+    m.y -= 30;
+  };
+  m.photos = async (photos, o) => {                   // des vignettes, par rangées
+    o = o || {};
+    const x0 = m.G + (o.x || 0), parRang = o.parRang || 3, ecart = 10, images = [];
+    for (const p of photos) {
+      if (!p.octets) continue;
+      try { images.push(/png/i.test(p.type) ? await doc.embedPng(p.octets) : await doc.embedJpg(p.octets)); } catch (e) { /* photo illisible : on passe */ }
     }
-    y -= 2;
-    ecrire("Les réserves seront levées au plus tard le " + t.delaiLong + ", délai fixé d'un commun accord. Leur levée sera constatée par écrit " +
-           "(procès-verbal de levée des réserves).", gras, 10);
-  }
-
-  titre("Les garanties");
-  ecrire("La réception fait courir les garanties dues par l'entreprise (articles 1792 à 1792-6 du Code civil) : garantie de parfait achèvement jusqu'au " +
-         t.garanties.parfait + ", garantie de bon fonctionnement des éléments d'équipement jusqu'au " + t.garanties.biennale +
-         ", garantie décennale jusqu'au " + t.garanties.decennale + ".", police, 10);
-  if (t.assurance) ecrire("Assurance décennale : " + t.assurance, police, 10);
-
-  // les signatures
-  titre("Signatures");
-  const bloc = (x, l, lignes) => {
-    page.drawRectangle({ x: x, y: y - 96, width: l, height: 96, borderColor: filet, borderWidth: 1, color: fond });
-    let yy = y - 16;
-    lignes.forEach(([s, f, z, c]) => {
-      for (const ligne of couper(s, f, z, l - 20)) { page.drawText(ligne, { x: x + 10, y: yy, size: z, font: f, color: c || noir }); yy -= z * 1.4; }
+    const cote = (m.LARGEUR - (o.x || 0) - (parRang - 1) * ecart) / parRang, hautMax = cote * 0.75;
+    if (o.titre && images.length) {                   // le titre reste avec la première rangée
+      m.place(16 + hautMax + 8);
+      m.y -= 2;
+      m.ecrire(o.titre, m.gras, 8.5, m.gris, { x: o.x || 0 });
+    }
+    for (let i = 0; i < images.length; i += parRang) {
+      m.place(hautMax + 8);
+      m.y -= 5;
+      images.slice(i, i + parRang).forEach((im, j) => {
+        const k = Math.min(cote / im.width, hautMax / im.height), l = im.width * k, h = im.height * k, gx = x0 + j * (cote + ecart);
+        m.page.drawRectangle({ x: gx, y: m.y - hautMax, width: cote, height: hautMax, color: m.fond });
+        m.page.drawImage(im, { x: gx + (cote - l) / 2, y: m.y - hautMax + (hautMax - h) / 2, width: l, height: h });
+      });
+      m.y -= hautMax + 3;
+    }
+  };
+  m.signatures = (gauche, droite) => {                // deux cadres côte à côte : [texte, police, taille, couleur]
+    m.place(104);
+    const demi = (m.LARGEUR - 12) / 2;
+    [[m.G, gauche], [m.G + demi + 12, droite]].forEach(([x, lignes]) => {
+      m.page.drawRectangle({ x: x, y: m.y - 96, width: demi, height: 96, borderColor: m.filet, borderWidth: 1, color: m.fond });
+      let yy = m.y - 16;
+      lignes.forEach(([s, f, z, c]) => {
+        for (const ligne of m.couper(s, f, z, demi - 20)) { m.page.drawText(ligne, { x: x + 10, y: yy, size: z, font: f, color: c || m.noir }); yy -= z * 1.4; }
+      });
     });
+    m.y -= 110;
   };
-  place(104);
-  const demi = (LARGEUR - 12) / 2;
-  bloc(G, demi, [["Pour l'entreprise", gras, 9, gris], [t.representant, gras, 11, bleu], [t.entreprise.split(" · ")[0], police, 9.5],
-                 ["Le " + t.signature.quand, police, 9.5]]);
-  bloc(G + demi + 12, demi, [["Le maître de l'ouvrage", gras, 9, gris], [t.signature.nom, gras, 11, bleu],
-                             ["Signé électroniquement le " + t.signature.quand, police, 9.5],
-                             ["Adresse e-mail " + t.signature.email + " vérifiée par un code envoyé le " + t.signature.code, police, 8.5, gris]]);
-  y -= 104;
-  y -= 6;
-  ecrire("Empreinte SHA-256 du contenu signé : " + t.empreinte, police, 7.5, gris);
-  ecrire("Identifiant de la signature : " + t.id + " · procès-verbal établi par l'espace chantier du site " + t.site + ".", police, 7.5, gris);
+  m.finir = async (pied, titre, sujet, site) => {
+    const pages = doc.getPages();
+    pages.forEach((p, i) => {
+      const s = m.propre(pied + " · page " + (i + 1) + "/" + pages.length);
+      p.drawText(s, { x: (m.L - m.largeur(s, m.police, 8)) / 2, y: 30, size: 8, font: m.police, color: m.gris });
+    });
+    doc.setTitle(m.propre(titre));
+    doc.setSubject(m.propre(sujet));
+    doc.setProducer("Site " + site);
+    return await doc.save();
+  };
+  m.nouvellePage();
+  return m;
+}
+function entetePv_(m, t) {                            // l'entreprise sous le titre, puis les parties
+  m.ecrire(t.entreprise, m.police, 8.5, m.gris);
+  m.ecrire(t.site + " · " + t.contact, m.police, 8.5, m.gris);
+  m.titre("Les parties");
+  m.rangee("Entreprise", t.entreprise.split(" · ")[0] + ", représentée par " + t.representant);
+  m.rangee("Maître de l'ouvrage", [t.client.nom, t.client.adresse, [t.client.email, t.client.tel].filter(Boolean).join(" · ")].filter(Boolean).join("\n"));
+}
+function piedPv_(m, t, valide) {                      // garanties, signatures, empreinte
+  m.ecrire("La réception du " + (t.reception ? t.reception.dateLong : t.dateLong) + " fait courir les garanties dues par l'entreprise (articles 1792 à 1792-6 du Code civil) : " +
+           "garantie de parfait achèvement jusqu'au " + t.garanties.parfait + ", garantie de bon fonctionnement des éléments d'équipement jusqu'au " +
+           t.garanties.biennale + ", garantie décennale jusqu'au " + t.garanties.decennale + ".", m.police, 10);
+  if (t.assurance) { m.y -= 4; m.ecrire("Assurance décennale : " + t.assurance + ".", m.police, 9.5, m.gris); }
+  m.titre("Signatures");
+  m.signatures([["Pour l'entreprise", m.gras, 9, m.gris], [t.representant, m.gras, 11, m.bleu], [t.entreprise.split(" · ")[0], m.police, 9.5], ["Le " + t.signature.quand, m.police, 9.5]],
+               [["Le maître de l'ouvrage", m.gras, 9, m.gris], [t.signature.nom, m.gras, 11, m.bleu], [valide + " le " + t.signature.quand, m.police, 9.5],
+                ["Adresse e-mail " + t.signature.email + " vérifiée par un code envoyé le " + t.signature.code, m.police, 8.5, m.gris]]);
+  m.ecrire("Empreinte SHA-256 du contenu signé : " + t.empreinte, m.police, 7.5, m.gris);
+  m.ecrire("Identifiant de la signature : " + t.id + " · procès-verbal établi par l'espace chantier du site " + t.site + ".", m.police, 7.5, m.gris);
+}
 
-  // pied de page
-  const pages = doc.getPages();
-  pages.forEach((p, i) => {
-    const s = propre("Procès-verbal de réception · demande " + t.reference + " · page " + (i + 1) + "/" + pages.length);
-    p.drawText(s, { x: (L - largeur(s, police, 8)) / 2, y: 30, size: 8, font: police, color: gris });
+async function pvPdf_(PDFLib, t) {                    // le procès-verbal de réception des travaux
+  const m = await misePagePdf_(PDFLib), n = t.reserves.length;
+  m.ecrire("PROCÈS-VERBAL DE RÉCEPTION DES TRAVAUX", m.gras, 17, m.bleu);
+  m.y -= 4;
+  m.etiquette(n ? "AVEC " + n + " RÉSERVE" + (n > 1 ? "S" : "") : "SANS RÉSERVES", n ? m.orange : m.vert, "Demande " + t.reference);
+  entetePv_(m, t);
+  m.titre("Les travaux");
+  m.rangee("Adresse du chantier", t.adresse);
+  m.rangee("Devis", t.devis || "Celui de la demande " + t.reference);
+  m.titre("La réception");
+  m.ecrire("Après visite des travaux, le maître de l'ouvrage déclare les accepter " + (n ? "avec les réserves ci-dessous." : "sans réserves.") +
+           " La réception est prononcée le " + t.dateLong + ", contradictoirement (article 1792-6 du Code civil).", m.police, 10.5);
+  if (n) {
+    m.titre("Les réserves");
+    for (const r of t.reserves) {
+      m.place(r.photos.some(p => p.octets) ? 175 : 48);   // le titre de la réserve reste avec sa première rangée de photos
+      m.y -= 4;
+      m.ecrire("Réserve n° " + r.n + (r.piece ? " · " + r.piece : ""), m.gras, 10.5);
+      m.ecrire(r.texte, m.police, 10, m.noir, { x: 12 });
+      await m.photos(r.photos, { x: 12, parRang: 3 });
+      if (r.documents.length) m.ecrire("Document" + (r.documents.length > 1 ? "s" : "") + " joint" + (r.documents.length > 1 ? "s" : "") + " : " + r.documents.join(", "), m.police, 9, m.gris, { x: 12 });
+      m.y -= 4;
+    }
+    m.y -= 2;
+    m.ecrire("Les réserves seront levées au plus tard le " + t.delaiLong + ", délai fixé d'un commun accord. Leur levée sera constatée par écrit " +
+             "(procès-verbal de levée des réserves).", m.gras, 10);
+  }
+  m.titre("Les garanties");
+  piedPv_(m, t, "Signé électroniquement");
+  return m.finir("Procès-verbal de réception · demande " + t.reference, "Procès-verbal de réception - " + t.reference,
+                 "Réception des travaux du " + t.date + (n ? ", avec " + n + " réserve(s)" : ", sans réserves") + ", signée par " + t.signature.nom, t.site);
+}
+async function pvLeveePdf_(PDFLib, t) {               // le procès-verbal de levée des réserves (une visite)
+  const m = await misePagePdf_(PDFLib), oui = t.reserves.filter(x => x.accord).length, reste = t.restantes.length, s = k => k > 1 ? "S" : "";
+  m.ecrire("PROCÈS-VERBAL DE LEVÉE DES RÉSERVES", m.gras, 17, m.bleu);
+  m.y -= 4;
+  m.etiquette(!reste ? "TOUTES LES RÉSERVES SONT LEVÉES" : (oui ? oui + " RÉSERVE" + s(oui) + " LEVÉE" + s(oui) : "AUCUNE RÉSERVE LEVÉE") + " · " + reste + " RESTANTE" + s(reste),
+              reste ? m.orange : m.vert, "Demande " + t.reference + " · visite n° " + t.visite.n);
+  entetePv_(m, t);
+  m.titre("La réception");
+  m.rangee("Adresse du chantier", t.adresse);
+  m.rangee("Réception", "Le " + t.reception.dateLong + ", avec " + t.reception.total + " réserve" + (t.reception.total > 1 ? "s" : "") +
+                        " (procès-verbal signé le " + t.reception.signeLe + ")");
+  m.titre("La visite de levée des réserves");
+  m.ecrire("Le " + t.visite.dateLong + ", l'entreprise et le maître de l'ouvrage ont vérifié ensemble les travaux de reprise des réserves ci-dessous.", m.police, 10.5);
+  for (const r of t.reserves) {
+    m.place(r.avant.some(p => p.octets) ? 160 : 60);   // le titre de la réserve reste avec ses premières photos
+    m.y -= 8;
+    m.ecrire("Réserve n° " + r.n + (r.piece ? " · " + r.piece : ""), m.gras, 10.5);
+    m.ecrire(r.texte, m.police, 10, m.noir, { x: 12 });
+    await m.photos(r.avant, { x: 12, parRang: 4, titre: "À la réception :" });
+    m.y -= 3;
+    m.ecrire("Travaux réalisés : " + r.commentaire, m.police, 10, m.noir, { x: 12 });
+    await m.photos(r.apres, { x: 12, parRang: 4, titre: "Après travaux :" });
+    if (r.documents.length) m.ecrire("Document" + (r.documents.length > 1 ? "s" : "") + " joint" + (r.documents.length > 1 ? "s" : "") + " : " + r.documents.join(", "), m.police, 9, m.gris, { x: 12 });
+    m.y -= 3;
+    m.ecrire(r.accord ? "LEVÉE VALIDÉE PAR LE MAÎTRE DE L'OUVRAGE" : "LEVÉE NON VALIDÉE PAR LE MAÎTRE DE L'OUVRAGE : " + r.remarque, m.gras, 9.5, r.accord ? m.vert : m.orange, { x: 12 });
+  }
+  m.titre("Bilan");
+  m.ecrire(reste ? "Réserve" + (reste > 1 ? "s" : "") + " restant à lever : " + t.restantes.map(x => "n° " + x.n + (x.piece ? " (" + x.piece + ")" : "")).join(", ") +
+                   ". Délai fixé à la réception : " + t.reception.delaiLong + "."
+                 : "Toutes les réserves notées à la réception du " + t.reception.dateLong + " sont levées.", m.gras, 10.5);
+  m.titre("Les garanties");
+  m.ecrire("La levée des réserves ne change pas la date de réception, point de départ des garanties.", m.police, 10);
+  piedPv_(m, t, "Validé électroniquement");
+  return m.finir("Procès-verbal de levée des réserves · demande " + t.reference + " · visite n° " + t.visite.n, "Procès-verbal de levée des réserves - " + t.reference,
+                 "Visite du " + t.visite.date + " : " + oui + " réserve(s) levée(s), " + reste + " restante(s), validée par " + t.signature.nom, t.site);
+}
+
+/* --- rappel à l'entreprise : des réserves encore ouvertes à 3 jours de la date limite de levée, puis le lendemain de cette date --- */
+function rappelsLevee_() {
+  const props = PropertiesService.getScriptProperties(), tout = props.getProperties();
+  const aujourdhui = Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd");
+  Object.keys(tout).filter(k => k.indexOf("chantier:") === 0).forEach(k => {
+    const c = lireJson_(tout[k]), r = c && c.reception;
+    if (!r || r.etat !== "signee" || !r.restantes || !r.delai) return;
+    const reference = k.slice("chantier:".length);
+    const jours = Math.round((new Date(r.delai + "T12:00:00Z") - new Date(aujourdhui + "T12:00:00Z")) / 86400000);
+    const genre = jours < 0 ? "depasse" : jours <= 3 ? "bientot" : "";
+    const cle = "rappel-levee:" + reference, deja = tout[cle] || "";
+    if (!genre || deja.indexOf(r.delai + ":" + genre) >= 0) return;
+    props.setProperty(cle, (deja + " " + r.delai + ":" + genre).trim());   // noté avant l'envoi : jamais deux fois
+    const dem = demandeParReference_(reference);
+    envoyer_({
+      to: DESTINATAIRE, name: NOM + " · site",
+      subject: reference + " · " + (genre === "depasse" ? "délai de levée des réserves dépassé" : "réserves à lever avant le " + jourCourt_(r.delai)),
+      body: [(dem ? dem.nom + " (" + [dem.cp, dem.commune].filter(Boolean).join(" ") + ")" : "Demande " + reference) + " : " +
+             r.restantes + " réserve" + (r.restantes > 1 ? "s" : "") + " encore à lever, " +
+             (genre === "depasse" ? "alors que la date limite convenue à la réception était le " : "date limite convenue à la réception : ") + jourLong_(r.delai) + ".", "",
+             "Pour la visite de levée des réserves, avec le client : " + SITE + "chantier.html#" + reference].join("\n")
+    });
   });
-  doc.setTitle(propre("Procès-verbal de réception - " + t.reference));
-  doc.setSubject(propre("Réception des travaux du " + t.date + (n ? ", avec " + n + " réserve(s)" : ", sans réserves") + ", signée par " + t.signature.nom));
-  doc.setProducer("Site " + t.site);
-  return await doc.save();
 }
 
 /* ---------- Toutes les 10 minutes : « Votre devis est prêt », au client dont le devis vient d'être déposé ---------- */
@@ -1516,6 +1818,7 @@ async function prevenirDevis() {
   try { prevenirClients_(); } catch (err) { erreur = err; }
   try { await tamponnerEnAttente_(); } catch (err) { console.error("Tampons : " + err); }   // un devis accepté dont le tampon n'est pas encore fait
   try { await pvEnAttente_(); } catch (err) { console.error("Procès-verbaux : " + err); }   // un procès-verbal signé pas encore établi
+  try { rappelsLevee_(); } catch (err) { console.error("Rappels de levée : " + err); }        // des réserves à lever bientôt
   if (erreur) throw erreur;
 }
 function prevenirClients_() {

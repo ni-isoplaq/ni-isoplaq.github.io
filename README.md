@@ -22,7 +22,8 @@ sur Android et iPhone. Son contenu vient de trois documents Google, relus toutes
   documents, et donne au robot les photos du dossier « Photos de référence ».
 - `.github/workflows/maj-google.yml` : lance le robot toutes les heures, réassemble le site et l’enregistre s’il a changé.
 - `source/template.html` : la mise en page (styles, maison dessinée, formulaire, installation de l’application).
-- `source/chantier.html` : la page de l’espace chantier (réception des travaux), réservée à l’entreprise.
+- `source/chantier.html` : la page de l’espace chantier (réception des travaux, levée des réserves), réservée à
+  l’entreprise.
 - `source/build.py` : assemble le site ; la version et sa date (`VERSION`, `DATE`) s’affichent en pied de page.
 - `source/reglages.json` : les liens des documents Google, l’adresse du site, l’adresse du programme Google
   (`"programme_google"`), les statistiques.
@@ -266,7 +267,7 @@ réception prévient le client tout de suite.
 Le programme Google ne montre un devis qu’avec la référence **et** l’adresse e-mail de la demande ; après 10 essais
 manqués sur une référence, elle est bloquée une heure.
 
-## Espace chantier : réception des travaux et procès-verbal
+## Espace chantier : réception des travaux, levée des réserves, procès-verbaux
 
 Une page réservée à l’entreprise, à ouvrir sur le téléphone : **https://ni-isoplaq.github.io/chantier.html**
 (elle n’est pas dans le menu du site, et les moteurs de recherche ne la lisent pas). Elle demande le **code d’accès**
@@ -278,8 +279,8 @@ l’espace est fermé une heure.
 
 Sur le chantier, avec le client :
 
-1. choisir le projet (liste « En cours » : devis accepté ou réception commencée ; « Tous » pour les autres, un devis
-   signé sur papier par exemple) ;
+1. choisir le projet (liste « En cours » : devis accepté, réception à faire ou réserves à lever ; « Tous » pour les
+   autres, un devis signé sur papier ou un chantier terminé par exemple) ;
 2. **Réception des travaux** : date, représentant de l’entreprise (gardé pour la fois suivante), adresse du chantier
    (celle de l’acceptation du devis) ;
 3. **Ajouter une réserve** pour chaque défaut : la pièce, ce qui doit être repris, des **photos** (« Prendre une
@@ -300,10 +301,36 @@ est rangé dans le dossier de la demande (photos et documents dans son sous-doss
 e-mail au client et à Ni Isoplaq**. Le client le retrouve dans « Mon projet » (« Travaux réceptionnés le … », bouton
 « Procès-verbal de réception »). Si pdf-lib est indisponible deux fois, le procès-verbal est établi sans les photos.
 
-À faire et à vérifier : indiquer l’assurance décennale (assureur, numéro de contrat, zone couverte) dans
-`ASSURANCE_DECENNALE` en haut de `Code.gs` : elle s’imprime sur le procès-verbal. Faire relire le procès-verbal par un
-professionnel (CAPEB, FFB, avocat). À venir dans l’espace chantier : la visite de levée des réserves (chaque réserve
-levée, documentée et validée par le client) et les réunions de chantier.
+### La visite de levée des réserves
+
+Sur un chantier réceptionné avec réserves, chaque réserve est « À lever » ou « Levée ». Une fois les travaux de
+reprise faits, à la visite avec le client :
+
+1. dans « Levée des réserves », sous la réception : date de la visite, représentant de l’entreprise ;
+2. pour chaque réserve reprise, cocher **« Travaux de reprise faits »**, décrire les **travaux réalisés** et ajouter
+   des **photos après travaux** (ou des PDF). Tout s’enregistre seul, comme pour la réception, même sans réseau ;
+3. **Faire valider la levée par le client** : pour chaque réserve, le client voit la description, les photos de la
+   réception et celles d’après travaux, et répond **« Je valide la levée »** ou **« Je ne valide pas »** (il dit
+   alors pourquoi). Il coche la déclaration, indique ses nom et prénom et saisit le **code à 6 chiffres** reçu par
+   e-mail. Pour changer une réponse après l’envoi du code : « Modifier les réponses », puis un nouveau code.
+
+Une réserve validée passe « Levée » ; une réserve non validée reste à lever, avec la remarque du client, pour une
+visite suivante (autant de visites que nécessaire). Chaque visite donne un **« PV de levée des réserves - référence -
+visite n.pdf »** : les réserves présentées avec leurs photos avant / après, la réponse du client, le bilan (ce qui
+reste à lever), le rappel des garanties (elles courent toujours depuis la réception), les signatures et l’empreinte
+SHA-256. Il est rangé dans le dossier de la demande et envoyé par e-mail au client et à Ni Isoplaq ; le client le
+retrouve dans « Mon projet » (« PV de levée des réserves »). Quand toutes les réserves sont levées, le statut passe à
+« Terminé » et « Mon projet » annonce que les travaux sont terminés.
+
+**Rappels** (avec « prevenirDevis », toutes les 10 minutes) : un e-mail à Ni Isoplaq 3 jours avant la date limite de
+levée s’il reste des réserves, et un autre le lendemain de cette date si elles ne sont toujours pas levées, avec le
+lien vers le chantier.
+
+À vérifier : l’assurance décennale imprimée sur les procès-verbaux est celle de `ASSURANCE_DECENNALE`, en haut de
+`Code.gs` (QBE, contrat CUBE n° 0085269/19297, attestation valable jusqu’au 31/12/2026) : la mettre à jour à chaque
+nouvelle attestation, ainsi que la ligne « Assurance décennale » des mentions légales (`data/infos.json`, ou l’onglet
+« Infos » du Sheet une fois relié). Faire relire les procès-verbaux par un professionnel (CAPEB, FFB, avocat). À venir
+dans l’espace chantier : les réunions de chantier.
 
 ## Nos réalisations : le dossier « Photos de référence »
 
