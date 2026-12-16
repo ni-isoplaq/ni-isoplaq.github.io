@@ -450,8 +450,10 @@ ni.isoplaq@gmail.com. Le programme Google (ci-dessus) le trouve par son nom : il
 seules les photos de ce dossier sont lisibles par le site. Le robot les relit toutes les heures.
 
 - **Un sous-dossier par chantier**, nommé `Titre - Commune - mois année`, par exemple
-  `Isolation des combles - Balma - mars 2026` (la commune et la date sont facultatives ; sans date, c’est celle des
-  photos qui est prise). Les chantiers les plus récents s’affichent en premier.
+  `Isolation des combles - Balma - mars 2026` (la commune et la date sont facultatives ; sans date, c’est celle où les
+  photos ont été prises, si l’appareil l’a enregistrée ; une photo reçue par message l’a souvent perdue, et le chantier
+  s’affiche alors sans date). Les chantiers datés s’affichent en premier, du plus récent au plus ancien, puis ceux
+  sans date, les derniers déposés dans le dossier en premier.
 - **Les photos** du sous-dossier, dans l’ordre de leur nom (`01 …`, `02 …` pour choisir l’ordre) ; la première sert
   de couverture. JPEG, PNG ou HEIC (iPhone). 12 photos au plus par chantier, 30 chantiers au plus.
 - **Avant / après** : une photo dont le nom commence par `avant` (`Avant.jpg`) est comparée, avec un curseur à faire

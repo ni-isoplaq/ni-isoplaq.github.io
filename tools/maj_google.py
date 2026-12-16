@@ -310,8 +310,10 @@ def preparer_photo(photo, lire, anciennes):
         pass
     nom = hashlib.sha1(f"{photo['id']}|{photo.get('maj', '')}".encode()).hexdigest()[:12]
     fichiers = [PHOTOS / f"{nom}-{t}.jpg" for t in TAILLES]
-    prise = anciennes.get(nom, {}).get("prise", "")
-    if not all(f.exists() for f in fichiers):
+    ancienne = anciennes.get(nom, {})
+    prise = ancienne.get("prise", "")
+    # relue aussi une fois si elle a été rangée avant « depot » : sa « prise » pouvait alors être la date de dépôt
+    if not all(f.exists() for f in fichiers) or "depot" not in ancienne:
         image = Image.open(io.BytesIO(lire(photo)))
         exif = image.getexif()
         date = (exif.get_ifd(0x8769).get(36867) or exif.get(306) or "") if exif else ""
@@ -331,7 +333,9 @@ def preparer_photo(photo, lire, anciennes):
     for f in fichiers:
         with Image.open(f) as im:
             tailles.append(list(im.size))
-    return {"id": nom, "tailles": tailles, "prise": prise or (photo.get("cree") or "")[:10]}
+    # « prise » : la date enregistrée par l'appareil, seule affichée ; « depot » : l'arrivée dans Drive, pour le tri
+    # seulement (une photo envoyée par message, sans date, n'affiche pas le mois où elle a été déposée)
+    return {"id": nom, "tailles": tailles, "prise": prise, "depot": (photo.get("cree") or "")[:10]}
 
 
 def lire_realisations(liste, lire):
@@ -366,13 +370,16 @@ def lire_realisations(liste, lire):
         if not apres:
             problemes.append(f"« {r.get('titre')} » : aucune photo lisible, réalisation pas affichée")
             continue
-        dates = sorted(x["prise"] for x in apres + ([avant] if avant else []) if x["prise"])
+        toutes = apres + ([avant] if avant else [])
+        dates = sorted(x["prise"] for x in toutes if x["prise"])
         if not quand and dates:
             quand = mois_annee(dates[-1][:7])
+        depots = sorted(x.get("depot", "") for x in toutes if x.get("depot"))
         realisations.append({"titre": titre, "commune": commune, "quand": quand[0] if quand else "",
                              "texte": nettoyer(r.get("description", "")), "photos": apres, "avant": avant,
-                             "tri": quand[1] if quand else (dates[-1] if dates else "")})
-    realisations.sort(key=lambda x: x["tri"], reverse=True)          # les plus récentes d'abord
+                             "tri": quand[1] if quand else (dates[-1] if dates else (depots[-1] if depots else ""))})
+    # les chantiers datés d'abord, du plus récent au plus ancien, puis ceux sans date, les derniers déposés d'abord
+    realisations.sort(key=lambda x: (bool(x["quand"]), x["tri"]), reverse=True)
     if PHOTOS.exists():                    # les photos qui ne servent plus sont retirées du site
         for f in PHOTOS.glob("*.jpg"):
             if f.name.rsplit("-", 1)[0] not in gardees:
