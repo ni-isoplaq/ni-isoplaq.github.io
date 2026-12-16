@@ -2230,12 +2230,14 @@ function classeurGmail_(index, props) {               // le classement : libell�
       if (noms.length) classes.push({ messages: messages[k], noms: noms });
     });
   };
+  const poses = {};
   const poser = () => Object.keys(aClasser).forEach(nom => {      // les libellés posés, 100 fils à la fois
     const fils = Object.keys(aClasser[nom]).map(id => aClasser[nom][id]);
-    try { for (let i = 0; i < fils.length; i += 100) libelle(nom).addToThreads(fils.slice(i, i + 100)); }
+    delete aClasser[nom];
+    try { for (let i = 0; i < fils.length; i += 100) libelle(nom).addToThreads(fils.slice(i, i + 100)); poses[nom] = true; }
     catch (err) { console.error("Libellé Gmail « " + nom + " » : " + err); }
   });
-  return { tout: tout, libelles: libelles, aClasser: aClasser, classes: classes, demande: demande, classer: classer, poser: poser };
+  return { tout: tout, libelles: libelles, poses: poses, classes: classes, demande: demande, classer: classer, poser: poser };
 }
 
 /* Chaque minute : les fils des dernières minutes pas encore vus (ou qui ont reçu un e-mail depuis) */
@@ -2370,36 +2372,55 @@ function couleursLibelles_(nouveaux) {
 /* Toutes les 10 minutes : le passage complet */
 function classerEmails_() {
   if (!CLASSER_GMAIL) return;
-  const debut = Date.now(), props = PropertiesService.getScriptProperties(), index = demandesGmail_();
-  const c = classeurGmail_(index, props), finis = [];
+  const debut = Date.now(), props = PropertiesService.getScriptProperties(), index = demandesGmail_(), cache = CacheService.getScriptCache();
+  const c = classeurGmail_(index, props);
+  let crees = 0, finis = 0;
   // 1. le libellé des demandes qui n'en ont pas encore (une quarantaine à chaque passage)
-  let crees = 0;
   Object.keys(index.parRef).forEach(ref => {
     if (c.demande(ref, false) || crees >= 40 || Date.now() - debut > 60000) return;
     if (c.demande(ref, true)) crees++;
   });
-  const chercher = (q, max) => {
-    let fils = [], page;
-    do { page = GmailApp.search(q, fils.length, 100); fils = fils.concat(page); } while (page.length === 100 && fils.length < max);
-    return fils;
-  };
   // 2. les fils récents : depuis le dernier passage complet, avec une demi-heure de marge
   const depuis = Number(c.tout["gmail:depuis"] || 0) || debut - 2 * 86400000;
-  c.classer(chercher("after:" + Math.floor((depuis - 30 * 60000) / 1000), 500), false);
-  // 3. les e-mails d'avant : quelques demandes à chaque passage
-  Object.keys(c.libelles).filter(ref => !c.libelles[ref].rattrape).slice(0, 10).forEach(ref => {
-    if (Date.now() - debut > 150000) return;
-    const e = index.parRef[ref].email.toLowerCase();
-    c.classer(chercher('"' + ref + '"' + (index.parEmail[e] ? " OR from:" + e + " OR to:" + e : ""), 500), false);
-    c.libelles[ref].rattrape = true;
-    finis.push(ref);
-  });
-  // 4. les libellés posés
+  let fils = [], page;
+  do { page = GmailApp.search("after:" + Math.floor((depuis - 30 * 60000) / 1000), fils.length, 100); fils = fils.concat(page); } while (page.length === 100 && fils.length < 500);
+  c.classer(fils, true);
   c.poser();
-  finis.forEach(ref => props.setProperty("gmail:" + ref, JSON.stringify(c.libelles[ref])));
   props.setProperty("gmail:depuis", String(debut));
-  if (crees || finis.length) console.log("Gmail : " + crees + " libellé(s) créé(s), " + finis.length + " demande(s) rangée(s) depuis le début, " +
-                                          Object.keys(c.aClasser).length + " libellé(s) posé(s)");
+  // 3. les e-mails d'avant, demande par demande, 50 fils à la fois, pendant 2 minutes au plus ; chaque demande garde
+  //    où elle en est, et le passage suivant reprend là. Un fil déjà lu (pour une autre demande du même client) ne
+  //    l'est pas deux fois.
+  const lus = {};
+  Object.keys(c.libelles).filter(ref => !c.libelles[ref].rattrape && index.parRef[ref]).forEach(ref => {
+    if (Date.now() - debut > 120000) return;
+    const x = c.libelles[ref], e = index.parRef[ref].email.toLowerCase();
+    const q = '"' + ref + '"' + (index.parEmail[e] ? " OR from:" + e + " OR to:" + e : "");
+    let n = x.page || 0, fini = false;
+    while (Date.now() - debut <= 120000) {
+      const l = GmailApp.search(q, n, 50), cles = l.map(t => "gr:" + t.getId());
+      const deja = cles.length ? cache.getAll(cles) : {};
+      c.classer(l.filter((t, k) => !deja[cles[k]] && !lus[cles[k]]), true);
+      cles.forEach(k => { lus[k] = "1"; });
+      n += l.length;
+      if (l.length < 50 || n >= 2000) { fini = true; break; }
+    }
+    c.poser();
+    if (Object.keys(lus).length) cache.putAll(lus, 21600);
+    if (fini) { x.rattrape = true; delete x.page; finis++; } else x.page = n;
+    props.setProperty("gmail:" + ref, JSON.stringify(x));          // noté tout de suite : rien n'est perdu si le passage est coupé
+  });
+  if (crees || finis) console.log("Gmail : " + crees + " libellé(s) créé(s), " + finis + " demande(s) rangée(s) depuis le début, " +
+                                  Object.keys(c.poses).length + " libellé(s) posé(s)");
+}
+
+/* À lancer depuis l'éditeur, au besoin : les anciens e-mails de toutes les demandes sont repassés (au fil des passages) */
+function reclasserEmails() {
+  const props = PropertiesService.getScriptProperties(), tout = props.getProperties();
+  Object.keys(tout).filter(k => k.indexOf("gmail:") === 0 && FORME_REFERENCE.test(k.slice(6))).forEach(k => {
+    const x = lireJson_(tout[k]);
+    if (x) { x.rattrape = false; delete x.page; props.setProperty(k, JSON.stringify(x)); }
+  });
+  classerEmails_();
 }
 
 /* --- rappel à l'entreprise : des réserves encore ouvertes à 3 jours de la date limite de levée, puis le lendemain de cette date --- */

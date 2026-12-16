@@ -187,7 +187,9 @@ d’une nouvelle demande dès son premier e-mail :
 Une minute sans nouvel e-mail ne coûte qu’une recherche dans Gmail (moins d’une seconde), bien en dessous de ce que
 Google permet chaque jour. Toutes les 10 minutes (avec la tâche « prevenirDevis »), un passage complet reprend la
 dernière demi-heure, au cas où un e-mail aurait été manqué, et range les e-mails reçus ou envoyés avant la mise en
-place, quelques demandes à chaque passage. Le
+place : demande par demande, deux minutes à chaque passage, chaque demande reprenant là où elle s’était arrêtée. Un
+ancien e-mail resté sans libellé (sorti de la corbeille après coup, par exemple) : lancer **`reclasserEmails`** depuis
+l’éditeur, et tous les anciens e-mails sont repassés, au fil des passages suivants. Le
 libellé garde le nom du dossier au moment de sa création : un dossier renommé ensuite garde son ancien libellé (le
 renommer à la main dans Gmail, au besoin). Une demande d’essai faite avec l’adresse de l’entreprise n’est classée que
 par sa référence. Pour arrêter le classement : `CLASSER_GMAIL = false` en haut de la partie Gmail du programme (la
