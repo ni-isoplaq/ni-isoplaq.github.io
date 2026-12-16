@@ -95,6 +95,7 @@ def phrase(titre):
 
 
 def nettoyer(ligne):
+    ligne = unicodedata.normalize("NFC", ligne)
     ligne = ligne.replace(" ", " ").replace("​", "")
     ligne = re.sub(r"\*\*(.+?)\*\*", r"\1", ligne)          # gras de l'export Markdown
     return re.sub(r"\s+", " ", ligne).strip()
@@ -289,6 +290,8 @@ def mois_annee(texte):
 
 def lire_nom(nom):
     """Nom du dossier d'un chantier (ou d'une photo seule) : « Titre - Commune - mars 2026 », commune et date facultatives."""
+    # un dossier venu d'un Mac écrit « â » en deux signes (a + accent) : remis en un seul, sinon « plâtre » n'est pas reconnu
+    nom = unicodedata.normalize("NFC", nom)
     morceaux = [m.strip() for m in re.split(r"\s+[-–—]\s+", re.sub(r"\.[A-Za-z0-9]{2,5}$", "", nom)) if m.strip()]
     titre, commune, quand = (morceaux[0] if morceaux else nom), "", None
     for m in morceaux[1:]:
