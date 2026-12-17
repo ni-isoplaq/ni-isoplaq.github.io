@@ -411,7 +411,7 @@ chantier… », « Comptes rendus de chantier : Réunion n° 2 du … »).
 
 ### Le journal du chantier
 
-En bas de la page du projet, **un bloc par événement**, le plus récent en haut (et ouvert) : chaque réunion de chantier
+Sur la page du projet, juste sous la carte « Réunions de chantier » (avant la réception et les factures), **un bloc par événement**, le plus récent en haut (et ouvert) : chaque réunion de chantier
 (présents, avancement, suivi des points, points avec photos et état « À faire », « En retard » ou « Fait · réunion n° … »,
 prochaine réunion, compte rendu en PDF), la réception (signature, réserves, procès-verbal), chaque visite de levée des
 réserves (pour chaque réserve : travaux réalisés, photos après travaux, levée validée ou non et la remarque du client,

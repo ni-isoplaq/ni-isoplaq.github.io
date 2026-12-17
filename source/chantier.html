@@ -228,10 +228,10 @@ textarea.court{min-height:64px}
     <button class="lien retour" type="button" id="retour">← Tous les projets</button>
     <div id="fiche"></div>
     <div id="reunions"></div>
+    <div id="journal"></div>
     <div id="reception"></div>
     <div id="factures"></div>
     <div id="reunion"></div>
-    <div id="journal"></div>
   </section>
 </main>
 
@@ -928,7 +928,7 @@ textarea.court{min-height:64px}
     let h = `<div class="carte" id="levee"><h2>Levée des réserves</h2>` +
       (k ? `<p>${k === n ? (n > 1 ? "Les " + n + " réserves restent" : "La réserve reste") : pluriel(k, "réserve") + " sur " + n + (k > 1 ? " restent" : " reste")} à lever, au plus tard le <b>${jourLong(r.delai)}</b>.</p>`
          : `<span class="badge">Toutes les réserves sont levées</span><p>Le chantier est terminé : ${n > 1 ? "les " + n + " réserves notées à la réception sont levées" : "la réserve notée à la réception est levée"}.</p>`) +
-      (visites.length ? `<p class="note">${visites.length > 1 ? "Les " + visites.length + " visites de levée, leurs photos et leurs procès-verbaux sont" : "La visite de levée, ses photos et son procès-verbal sont"} dans le journal du chantier, plus bas.</p>` : "");
+      (visites.length ? `<p class="note">${visites.length > 1 ? "Les " + visites.length + " visites de levée, leurs photos et leurs procès-verbaux sont" : "La visite de levée, ses photos et son procès-verbal sont"} dans le journal du chantier, plus haut.</p>` : "");
     if (k) h += `<h3>${visites.length ? "Nouvelle visite de levée" : "Visite de levée des réserves"}</h3>
       <p class="note">Avec le client : cochez chaque réserve reprise, décrivez les travaux réalisés et ajoutez une photo après travaux. Le client valide ensuite chaque levée sur ce téléphone.</p>
       <div class="row2">
@@ -1457,7 +1457,7 @@ textarea.court{min-height:64px}
     return { k: "pv", cls: "rec", date: r.date, t: r.signee.date, ids: [], titre: "Réception des travaux",
       etat: `<span class="etat ${n ? "lev" : "sig"}">${n ? "Avec " + pluriel(n, "réserve") : "Sans réserves"}</span>`,
       corps: () => `<p>Signée par ${echapper(r.signee.nom)} le ${dateHeure(r.signee.date)} ; représentant de l’entreprise : ${echapper(r.representant)}.</p>` +
-        (n ? `<p>${n > 1 ? "Réserves" : "Réserve"} à lever au plus tard le ${jourLong(r.delai)} (leur état et leurs photos : carte « Réception » plus haut) :</p>` +
+        (n ? `<p>${n > 1 ? "Réserves" : "Réserve"} à lever au plus tard le ${jourLong(r.delai)} (leur état et leurs photos : carte « Réception » plus bas) :</p>` +
              `<ol class="j-liste">${r.reserves.map(x => `<li><b>${titreReserve(x)}</b><p class="pre">${echapper(x.texte)}</p></li>`).join("")}</ol>` : "") + facturesDe("pv") };
   }
   function evenementLevee(v) {
